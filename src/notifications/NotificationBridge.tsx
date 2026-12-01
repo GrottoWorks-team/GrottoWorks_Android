@@ -20,6 +20,7 @@ import {
   presentInTray,
   setTrayBadge,
 } from '../lib/notificationTray';
+import { registerPushToken, unregisterPushToken } from './pushRegistration';
 
 const SEEN_KEY = 'grotto:tray-notified';
 const POLL_MS = 60_000;
@@ -75,7 +76,6 @@ function NotificationWatcher() {
     if (!ready.current) return;
     // Người dùng tắt "push" trong tuỳ chọn thông báo → không đẩy ra khay.
     if (preferences && !preferences.pushEnabled) return;
-
     const unread = notifications.filter((item) => !item.isRead);
     void setTrayBadge(unread.length);
 
@@ -102,6 +102,22 @@ function NotificationWatcher() {
       }
     })();
   }, [notifications, preferences]);
+
+  // P2-6 (02/12/2026): đăng ký token push để server đẩy thông báo ngay. Chỉ khi
+  // người dùng còn bật push; rời màn (đăng xuất) hoặc tắt push thì huỷ token.
+  useEffect(() => {
+    if (preferences && !preferences.pushEnabled) {
+      void unregisterPushToken();
+      return;
+    }
+
+    let cancelled = false;
+    void registerPushToken();
+    return () => {
+      if (cancelled) return;
+      void unregisterPushToken();
+    };
+  }, [preferences?.pushEnabled]);
 
   return null;
 }

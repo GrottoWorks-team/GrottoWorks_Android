@@ -978,6 +978,25 @@ export async function markAllNotificationsReadReal(): Promise<void> {
   await http<unknown>('/notifications/read-all', { method: 'POST' });
 }
 
+/**
+ * POST /api/v1/notifications/devices (P2-6, 02/12/2026) — đăng ký token push của
+ * điện thoại để server đẩy thông báo ngay thay vì app phải poll 60s.
+ */
+export async function registerDeviceTokenReal(
+  token: string,
+  platform: 'IOS' | 'ANDROID' | 'WEB',
+): Promise<void> {
+  await http<unknown>('/notifications/devices', {
+    method: 'POST',
+    body: { token, platform },
+  });
+}
+
+/** DELETE /api/v1/notifications/devices/{token} — đăng xuất thì ngừng đẩy về máy. */
+export async function revokeDeviceTokenReal(token: string): Promise<void> {
+  await http<unknown>(`/notifications/devices/${encodeURIComponent(token)}`, { method: 'DELETE' });
+}
+
 /** Tuỳ chọn nhận thông báo của chính người dùng. */
 export interface NotificationPreferenceDto {
   inAppEnabled: boolean;

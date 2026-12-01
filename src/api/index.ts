@@ -23,6 +23,8 @@ import {
   loginReal,
   markAllNotificationsReadReal,
   markNotificationReadReal,
+  registerDeviceTokenReal,
+  revokeDeviceTokenReal,
   materialsReal,
   myAttendanceReal,
   myAttendanceRequestsReal,
@@ -424,6 +426,18 @@ export async function listNotifications(): Promise<NotificationItem[]> {
 
 export async function markNotificationRead(id: string): Promise<void> {
   await markNotificationReadReal(id);
+}
+
+/** P2-6: đăng ký/huỷ token push của điện thoại với NotificationAudit. */
+export async function registerDeviceToken(
+  token: string,
+  platform: 'IOS' | 'ANDROID' | 'WEB',
+): Promise<void> {
+  await registerDeviceTokenReal(token, platform);
+}
+
+export async function revokeDeviceToken(token: string): Promise<void> {
+  await revokeDeviceTokenReal(token);
 }
 
 export async function markAllNotificationsRead(): Promise<void> {
