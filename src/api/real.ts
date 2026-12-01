@@ -13,7 +13,9 @@
 // CHƯA nối được (BE thiếu dữ liệu/endpoint):
 //   - liệt kê/huỷ đơn đăng ký của chính TNV: chưa có endpoint (cache cục bộ ở
 //     `applicationsCache.ts`).
-//   - mô hình 3D của khu vực: chưa có `design-scene` (scene mock ở màn TNV).
+//   - mô hình 3D của khu vực: 02/12/2026 đã có `GET /work-areas/{id}/design-scene`
+//     → màn TNV đọc bản thiết kế thật thay cho scene mock.
+import type { DesignSceneDto } from '../features/volunteer/designScene';
 import type {
   AvailabilitySlot,
   CommunityOption,
@@ -334,6 +336,8 @@ export interface TaskDto {
   name: string;
   description?: string | null;
   completionCriteria?: string | null;
+  /** 02/12/2026: hướng dẫn làm (cách làm) — khác `completionCriteria` (điều kiện nghiệm thu). */
+  workInstructions?: string | null;
   taskType: string;
   purchaseRequestId?: string | null;
   priority: string;
@@ -463,6 +467,7 @@ export function toTask(dto: TaskDto): Task {
     taskType: ((dto.taskType ?? 'WORK').toUpperCase() as Task['taskType']) ?? 'WORK',
     purchaseRequestId: dto.purchaseRequestId ?? null,
     ...(dto.completionCriteria ? { completionCriteria: dto.completionCriteria } : {}),
+    ...(dto.workInstructions ? { workInstructions: dto.workInstructions } : {}),
   };
 }
 
@@ -1168,6 +1173,15 @@ export async function taskStartEligibilityReal(taskId: string): Promise<TaskStar
 export async function taskProgressReal(taskId: string): Promise<TaskProgressDto[]> {
   const dtos = await http<TaskProgressDto[]>(`/tasks/${taskId}/progress?size=50`);
   return dtos;
+}
+
+/**
+ * GET /api/v1/work-areas/{areaId}/design-scene — bản thiết kế 3D đã lưu của khu vực
+ * (02/12/2026). `null` = khu vực chưa có bản thiết kế (BE trả 204).
+ */
+export async function designSceneReal(areaId: string): Promise<DesignSceneDto | null> {
+  const dto = await http<DesignSceneDto | undefined>(`/work-areas/${areaId}/design-scene`);
+  return dto ?? null;
 }
 
 /**

@@ -8,9 +8,13 @@
 // Đơn vị: mét. `position` = TÂM MẶT ĐÁY của khối (y = cao độ đáy).
 export interface SceneLayer {
   id: string;
-  /** i18n key — dịch ở UI. */
-  nameKey: string;
+  /** i18n key — chỉ có với scene mock; scene thật từ server dùng `name`. */
+  nameKey?: string;
+  /** Tên lớp của bản thiết kế đã lưu (BE `design-scene`). */
+  name?: string;
   order: number;
+  visible?: boolean;
+  locked?: boolean;
   /** Nhiệm vụ (TaskExecution) thuộc lớp này — chỉ là tham chiếu. */
   taskIds: string[];
 }

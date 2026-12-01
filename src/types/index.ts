@@ -74,6 +74,8 @@ export interface Task {
   /** URI ảnh minh chứng TNV gửi kèm khi nộp duyệt hoàn thành (bắt buộc ≥1). */
   submittedPhotoUris?: string[];
   completionCriteria?: string;
+  /** 02/12/2026: hướng dẫn làm — BE `TaskDto.workInstructions` (cách làm, khác điều kiện nghiệm thu). */
+  workInstructions?: string;
   materialNeeds?: Record<string, number>;
   assignments?: TaskAssignment[];
   /** Những TNV đang có đơn đăng ký (PENDING) — dùng để khóa nút "Đăng ký". */

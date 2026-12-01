@@ -111,6 +111,8 @@
   "tasks.checkInCancelled": "Check-in request cancelled.",
   "tasks.checkInPending": "Check-in request sent â€” waiting for leader approval before hours count.",
   "tasks.checkInQueued": "No connection â€” the check-in is saved on this phone and will be sent automatically when you are back online.",
+  "tasks.workInstructions": "Work instructions",
+  "tasks.modelLoadError": "Could not load the 3D design of this work area.",
   "tasks.sessionOpen": "In session",
   "tasks.sessionPending": "Awaiting check-in approval",
   "tasks.checkInAlready": "You already have a pending check-in request (or an open session).",

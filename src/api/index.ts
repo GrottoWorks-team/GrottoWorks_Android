@@ -11,6 +11,7 @@
 //   - Mô hình 3D của khu vực → scene mock riêng ở màn `TaskModelScreen`.
 import { ApiError } from './client';
 import type { EmergencyPurchaseReceiptDto, TaskStartEligibilityDto } from './real';
+import type { DesignSceneDto } from '../features/volunteer/designScene';
 import {
   activeSeasonReal,
   applyForTaskReal,
@@ -19,6 +20,7 @@ import {
   communitiesReal,
   contributionNeedsReal,
   currentUser,
+  designSceneReal,
   listAreasReal,
   loginReal,
   markAllNotificationsReadReal,
@@ -319,6 +321,15 @@ export async function listTaskProgress(taskId: string): Promise<TaskProgressEntr
       ...(row.approvedAt ? { approvedAt: row.approvedAt } : {}),
     }))
     .sort((a, b) => (a.submittedAt < b.submittedAt ? 1 : -1));
+}
+
+// ── Bản thiết kế 3D của khu vực ─────────────────────────────────────────────
+/**
+ * `GET /api/v1/work-areas/{areaId}/design-scene` — bản thiết kế 3D đã lưu.
+ * Trả `null` khi khu vực chưa có bản thiết kế (BE 204).
+ */
+export async function getDesignScene(areaId: string): Promise<DesignSceneDto | null> {
+  return designSceneReal(areaId);
 }
 
 // ── Giờ đóng góp ─────────────────────────────────────────────────────────────

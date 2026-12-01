@@ -310,6 +310,17 @@ export function TaskDetailScreen() {
           </Card>
         ) : null}
 
+        {/* Hướng dẫn làm (02/12/2026): cách làm từng bước — nhiệm vụ tạo từ lớp 3D mang theo
+            hướng dẫn thi công của lớp đó. Khác khối "tiêu chí hoàn thành" bên dưới. */}
+        {task.workInstructions ? (
+          <Card style={styles.card}>
+            <AppText variant="label">{t('tasks.workInstructions')}</AppText>
+            <AppText variant="body" style={styles.body}>
+              {task.workInstructions}
+            </AppText>
+          </Card>
+        ) : null}
+
         {task.completionCriteria ? (
           <Card style={styles.card}>
             <AppText variant="label">{t('tasks.completionCriteria')}</AppText>

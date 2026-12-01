@@ -111,6 +111,8 @@
   "tasks.checkInCancelled": "Đã huỷ đơn vào ca.",
   "tasks.checkInPending": "Đã gửi đơn vào ca — chờ trưởng khu duyệt để bắt đầu tính giờ.",
   "tasks.checkInQueued": "Mất kết nối — đã lưu đơn vào ca trên máy, app sẽ tự gửi khi có mạng.",
+  "tasks.workInstructions": "Hướng dẫn làm",
+  "tasks.modelLoadError": "Không tải được bản thiết kế 3D của khu vực.",
   "tasks.sessionOpen": "Đang trong ca",
   "tasks.sessionPending": "Chờ duyệt vào ca",
   "tasks.checkInAlready": "Bạn đã có đơn vào ca đang chờ duyệt (hoặc đang trong ca).",

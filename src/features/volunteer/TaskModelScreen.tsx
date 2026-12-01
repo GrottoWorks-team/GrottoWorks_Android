@@ -2,13 +2,15 @@
 // nhiệm vụ mình đã nhận, không xem toàn bộ công trình. Nằm TRONG app (không mở
 // trình duyệt), truy cập từ chi tiết nhiệm vụ.
 //
-// Dữ liệu: scene MOCK (`mockScene.ts`) vì BE chưa có `GET /work-areas/{id}/design-scene`.
+// Dữ liệu: `GET /work-areas/{id}/design-scene` (02/12/2026) — bản thiết kế trưởng
+// khu đã lưu trên server. Khu vực chưa có bản thiết kế → trạng thái rỗng, KHÔNG
+// hiển thị dữ liệu giả.
 // Renderer: WebView + canvas 2D phối cảnh (`sceneHtml.ts`) — kéo để xoay.
-// Khi BE có mô hình thật, chỉ đổi nguồn dữ liệu/renderer, giữ nguyên màn này.
 import { useCallback, useMemo, useRef } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useTranslation } from 'react-i18next';
+import { useQuery } from '@tanstack/react-query';
 import { useRoute } from '@react-navigation/native';
 import type { RouteProp } from '@react-navigation/native';
 import { Screen } from '../../components/Screen';
@@ -16,7 +18,8 @@ import { AppText } from '../../components/AppText';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
-import { mockSceneFor, taskLayerIds } from './mockScene';
+import { getDesignScene } from '../../api';
+import { focusOnTask, toRenderableScene } from './designScene';
 import type { MockScene } from './mockScene';
 import { buildSceneHtml } from './sceneHtml';
 import { colors, radius, spacing } from '../../theme/tokens';
@@ -38,21 +41,20 @@ export function TaskModelScreen() {
       : null;
   }, []);
 
-  const scene = useMemo(
-    () => mockSceneFor(params.areaId, { taskId: params.taskId }),
-    [params.areaId, params.taskId],
+  const sceneQuery = useQuery({
+    queryKey: ['design-scene', params.areaId],
+    queryFn: () => getDesignScene(params.areaId),
+  });
+  const scene = useMemo<MockScene | null>(
+    () => (sceneQuery.data ? toRenderableScene(params.areaId, sceneQuery.data) : null),
+    [params.areaId, sceneQuery.data],
   );
 
-  // Lọc: chỉ giữ (các) lớp có `taskIds` chứa nhiệm vụ này.
-  const myLayerIds = useMemo(() => taskLayerIds(scene, params.taskId), [scene, params.taskId]);
-  const focusScene = useMemo<MockScene | null>(() => {
-    if (myLayerIds.length === 0) return null;
-    return {
-      areaId: scene.areaId,
-      layers: scene.layers.filter((l) => myLayerIds.includes(l.id)),
-      items: scene.items.filter((i) => myLayerIds.includes(i.layerId)),
-    };
-  }, [scene, myLayerIds]);
+  // Chỉ giữ (các) lớp có `taskIds` chứa nhiệm vụ này.
+  const focusScene = useMemo<MockScene | null>(
+    () => (scene ? focusOnTask(scene, params.taskId) : null),
+    [scene, params.taskId],
+  );
 
   const html = useMemo(() => (focusScene ? buildSceneHtml(focusScene) : ''), [focusScene]);
 
@@ -64,7 +66,15 @@ export function TaskModelScreen() {
           <AppText variant="sub">{params.areaName ?? t('tasks.area')}</AppText>
         </View>
 
-        {!focusScene ? (
+        {sceneQuery.isPending ? (
+          <EmptyState text={t('common.loading')} />
+        ) : sceneQuery.isError ? (
+          <EmptyState
+            text={t('tasks.modelLoadError')}
+            actionLabel={t('common.retry')}
+            onAction={() => void sceneQuery.refetch()}
+          />
+        ) : !focusScene ? (
           <EmptyState text={t('tasks.modelNoLayer')} />
         ) : (
           <Card style={styles.card}>
@@ -95,7 +105,9 @@ export function TaskModelScreen() {
               const count = focusScene.items.filter((i) => i.layerId === layer.id).length;
               return (
                 <View key={layer.id} style={styles.layerRow}>
-                  <AppText variant="body">{t(layer.nameKey)}</AppText>
+                  <AppText variant="body">
+                    {layer.name ?? t(layer.nameKey ?? '', { defaultValue: layer.id })}
+                  </AppText>
                   <AppText variant="sub">{t('tasks.modelLayerItems', { n: count })}</AppText>
                 </View>
               );
