@@ -88,6 +88,7 @@
   "tasks.materials": "Materials",
   "tasks.typePurchase": "Purchase task",
   "tasks.typeCorrective": "Corrective task",
+  "tasks.typeDismantle": "End-of-season clean-up",
   "tasks.materialNone": "No materials yet.",
   "tasks.detail": "Task detail",
   "tasks.notFound": "Task not found.",

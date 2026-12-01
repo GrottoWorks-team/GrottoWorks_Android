@@ -80,8 +80,8 @@ export interface Task {
   pendingRegVolunteerIds?: string[];
   /** Assignment được chỉ định làm trưởng nhóm (BE `TaskDto.teamLeaderAssignmentId`). */
   teamLeaderAssignmentId?: string | null;
-  /** Loại việc ở BE (`TaskDto.taskType`): WORK | PURCHASE | CORRECTIVE. */
-  taskType?: 'WORK' | 'PURCHASE' | 'CORRECTIVE';
+  /** Loại việc ở BE (`TaskDto.taskType`): WORK | PURCHASE | CORRECTIVE | DISMANTLE. */
+  taskType?: 'WORK' | 'PURCHASE' | 'CORRECTIVE' | 'DISMANTLE';
   /** Việc đi mua: đơn mua mà task này thực hiện (`TaskDto.purchaseRequestId`). */
   purchaseRequestId?: string | null;
 }

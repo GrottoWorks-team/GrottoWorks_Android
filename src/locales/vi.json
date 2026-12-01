@@ -88,6 +88,7 @@
   "tasks.materials": "Vật tư",
   "tasks.typePurchase": "Việc đi mua",
   "tasks.typeCorrective": "Việc khắc phục",
+  "tasks.typeDismantle": "Việc thu dọn cuối mùa",
   "tasks.materialNone": "Chưa có vật tư.",
   "tasks.detail": "Chi tiết nhiệm vụ",
   "tasks.notFound": "Không tìm thấy nhiệm vụ.",

@@ -377,7 +377,12 @@ function TaskTypeBadge({ task }: { task: Task }) {
   const { t } = useTranslation();
   const type = task.taskType ?? 'WORK';
   if (type === 'WORK') return null;
-  const label = type === 'PURCHASE' ? t('tasks.typePurchase') : t('tasks.typeCorrective');
+  const label =
+    type === 'PURCHASE'
+      ? t('tasks.typePurchase')
+      : type === 'DISMANTLE'
+        ? t('tasks.typeDismantle')
+        : t('tasks.typeCorrective');
   return (
     <View style={styles.typeBadge}>
       <AppText variant="sub" color={colors.ink}>
