@@ -30,7 +30,8 @@ function go(target: NotificationTarget): void {
   // Thông báo gắn với một nhiệm vụ → mở chi tiết nhiệm vụ; các loại khác (khu vực,
   // vật tư, quỹ...) chưa có màn hình tương ứng trên app → mở tab Thông báo để
   // người dùng đọc nội dung, không để cú chạm rơi vào khoảng trống.
-  if (target.type === 'task' && target.id) {
+  // BE phát hành referenceType dạng HOA (`TASK`, `WORK_AREA`, `SEASON`...).
+  if ((target.type ?? '').toUpperCase() === 'TASK' && target.id) {
     navigationRef.navigate('Main', {
       screen: 'Tasks',
       params: { screen: 'TaskDetail', params: { taskId: target.id } },
