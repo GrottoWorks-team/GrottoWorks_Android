@@ -1,4 +1,5 @@
 // React Query hooks cho mobile — đồng bộ pattern với webapp (queryKey + invalidate).
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   cancelAttendanceRequest,
@@ -26,6 +27,8 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
   getTaskStartEligibility,
+  queueCheckIn,
+  queueReviewSubmission,
   recordEmergencyPurchase,
   offerLoanItem,
   pledgeMaterial,
@@ -38,6 +41,8 @@ import {
   updateUser,
 } from '../api';
 import type { EmergencyPurchaseInput, PledgeMaterialInput, ProfilePatch } from '../api';
+import { ApiError } from './client';
+import { subscribeOutbox, type OutboxItem } from '../lib/outbox';
 import type { Timesheet } from '../types';
 
 export const keys = {
@@ -275,11 +280,27 @@ export interface SubmitReviewArgs {
   photoUris: string[];
 }
 
+export interface SubmitReviewResult {
+  /** Đã lưu vào hàng đợi vì mất mạng — sẽ tự gửi lại khi có kết nối. */
+  queued: boolean;
+}
+
 export function useSubmitReview(volunteerId: string, taskId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ note, photoUris }: SubmitReviewArgs) => submitReview(taskId, note, photoUris),
-    onSuccess: () => {
+    mutationFn: async ({ note, photoUris }: SubmitReviewArgs): Promise<SubmitReviewResult> => {
+      try {
+        await submitReview(taskId, note, photoUris);
+        return { queued: false };
+      } catch (error) {
+        // Mất kết nối → giữ bài nộp lại, gửi khi có mạng (ảnh là URI cục bộ nên vẫn đọc được).
+        if (!(error instanceof ApiError) || !error.offline) throw error;
+        await queueReviewSubmission(taskId, note, photoUris);
+        return { queued: true };
+      }
+    },
+    onSuccess: (result) => {
+      if (result.queued) return;
       void qc.invalidateQueries({ queryKey: keys.task(taskId) });
       invalidateTaskData(qc, volunteerId);
     },
@@ -308,7 +329,16 @@ export function useCancelAttendanceRequest(volunteerId: string) {
 export function useCheckIn(volunteerId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ taskId, note }: CheckInArgs = {}) => checkIn(volunteerId, taskId, note),
+    mutationFn: async (args: CheckInArgs = {}) => {
+      try {
+        return await checkIn(volunteerId, args.taskId, args.note);
+      } catch (error) {
+        // Mất kết nối (công trình sóng yếu) → xếp hàng thay vì bắt TNV bấm lại.
+        if (!(error instanceof ApiError) || !error.offline || !args.taskId) throw error;
+        await queueCheckIn(args.taskId, args.note);
+        return { pendingApproval: true, queued: true };
+      }
+    },
     onSuccess: (_result, vars) => {
       void qc.invalidateQueries({ queryKey: keys.timesheets(volunteerId) });
       void qc.invalidateQueries({ queryKey: keys.attendanceRequests(volunteerId) });
@@ -368,6 +398,17 @@ export function useMarkAllNotificationsRead() {
     mutationFn: () => markAllNotificationsRead(),
     onSuccess: () => void qc.invalidateQueries({ queryKey: keys.notifications }),
   });
+}
+
+// ── Hàng đợi gửi lại (mất mạng) ─────────────────────────────────────────────
+/**
+ * Danh sách thao tác đang chờ gửi lại (đơn vào ca, bài nộp duyệt). Màn chi tiết
+ * nhiệm vụ dùng để báo "đang chờ gửi" thay vì im lặng như đã xong.
+ */
+export function useOutboxItems(): OutboxItem[] {
+  const [items, setItems] = useState<OutboxItem[]>([]);
+  useEffect(() => subscribeOutbox(setItems), []);
+  return items;
 }
 
 // ── Quyên góp / cho mượn ────────────────────────────────────────────────────

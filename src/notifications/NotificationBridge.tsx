@@ -12,7 +12,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../auth/AuthContext';
 import { listNotifications } from '../api';
-import { keys, useNotificationPreferences } from '../api/hooks';
+import { keys, useMarkNotificationRead, useNotificationPreferences } from '../api/hooks';
+import { openNotificationTarget } from '../navigation/navigationRef';
 import {
   configureNotificationHandler,
   ensureNotificationChannel,
@@ -20,7 +21,13 @@ import {
   presentInTray,
   setTrayBadge,
 } from '../lib/notificationTray';
-import { registerPushToken, unregisterPushToken } from './pushRegistration';
+import {
+  consumeInitialPushTarget,
+  onPushTapped,
+  registerPushToken,
+  unregisterPushToken,
+  type PushTarget,
+} from './pushRegistration';
 
 const SEEN_KEY = 'grotto:tray-notified';
 const POLL_MS = 60_000;
@@ -39,6 +46,15 @@ function NotificationWatcher() {
     queryFn: listNotifications,
     refetchInterval: POLL_MS,
   });
+  const markRead = useMarkNotificationRead();
+  // Giữ tham chiếu mới nhất để listener không phải đăng ký lại mỗi lần render.
+  const markReadRef = useRef(markRead.mutate);
+  // Người dùng có bật push không (mặc định bật khi chưa tải xong tuỳ chọn).
+  const pushEnabled = preferences ? preferences.pushEnabled : true;
+
+  useEffect(() => {
+    markReadRef.current = markRead.mutate;
+  }, [markRead.mutate]);
 
   const seen = useRef<Set<string>>(new Set());
   const ready = useRef(false);
@@ -70,6 +86,20 @@ function NotificationWatcher() {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // Chạm thông báo (khay / banner): đánh dấu đã đọc rồi mở đúng nhiệm vụ.
+  // Cũng xử lý trường hợp app bị kill và người dùng mở app bằng cú chạm thông báo.
+  useEffect(() => {
+    const handleTap = (target: PushTarget) => {
+      if (target.notificationId) markReadRef.current(target.notificationId);
+      openNotificationTarget(target);
+    };
+    const unsubscribe = onPushTapped(handleTap);
+    void consumeInitialPushTarget().then((target) => {
+      if (target) handleTap(target);
+    });
+    return unsubscribe;
   }, []);
 
   useEffect(() => {
@@ -106,7 +136,7 @@ function NotificationWatcher() {
   // P2-6 (02/12/2026): đăng ký token push để server đẩy thông báo ngay. Chỉ khi
   // người dùng còn bật push; rời màn (đăng xuất) hoặc tắt push thì huỷ token.
   useEffect(() => {
-    if (preferences && !preferences.pushEnabled) {
+    if (!pushEnabled) {
       void unregisterPushToken();
       return;
     }
@@ -117,7 +147,7 @@ function NotificationWatcher() {
       if (cancelled) return;
       void unregisterPushToken();
     };
-  }, [preferences?.pushEnabled]);
+  }, [pushEnabled]);
 
   return null;
 }

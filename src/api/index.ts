@@ -29,6 +29,7 @@ import {
   myAttendanceReal,
   myAttendanceRequestsReal,
   myContributionsReal,
+  newIdempotencyKey,
   recordEmergencyPurchaseReal,
   myRecognitionReal,
   myTasksReal,
@@ -55,6 +56,7 @@ import {
   uploadFileToStorage,
 } from './real';
 import { listApplications, upsertApplication } from './applicationsCache';
+import { enqueueOutbox, setOutboxSender, type OutboxItem } from '../lib/outbox';
 import type {
   AttendanceRequestItem,
   AvailabilitySlot,
@@ -351,20 +353,23 @@ export async function cancelAttendanceRequest(requestId: string, version: number
 export interface CheckInResult {
   timesheet?: Timesheet;
   pendingApproval: boolean;
+  /** Đã lưu vào hàng đợi vì mất mạng — sẽ tự gửi lại khi có kết nối. */
+  queued?: boolean;
 }
 
 /**
  * Vào ca: `POST /task-assignments/{assignmentId}/attendance/check-in-requests`
  * (cần `taskId` để tra `assignmentId`). BE tạo đơn PENDING — phiên giờ công chỉ
- * có sau khi trưởng khu duyệt.
+ * có sau khi trưởng khu duyệt. `idempotencyKey` do hàng đợi giữ ổn định khi gửi lại.
  */
 export async function checkIn(
   _volunteerId: string,
   taskId?: string,
   note?: string,
+  idempotencyKey?: string,
 ): Promise<CheckInResult> {
   if (!taskId) throw new Error('TASK_REQUIRED');
-  await requestCheckInReal(taskId, note);
+  await requestCheckInReal(taskId, note, idempotencyKey);
   return { pendingApproval: true };
 }
 
@@ -564,3 +569,36 @@ export async function recordEmergencyPurchase(
 export async function uploadEmergencyReceipt(uri: string): Promise<string> {
   return uploadFileToStorage(uri, 'PurchaseReceipt');
 }
+
+// ── Hàng đợi gửi lại khi mất mạng (outbox) ──────────────────────────────────
+// Hooks gọi 2 hàm dưới khi request lỗi `status === 0` (không kết nối được BE).
+
+/** Lưu đơn vào ca vào hàng đợi (kèm Idempotency-Key cố định để gửi lại không trùng). */
+export async function queueCheckIn(taskId: string, note?: string): Promise<void> {
+  await enqueueOutbox({
+    kind: 'CHECK_IN',
+    taskId,
+    note: note ?? '',
+    idempotencyKey: newIdempotencyKey(),
+  });
+}
+
+/** Lưu bài gửi duyệt (ghi chú + URI ảnh cục bộ) vào hàng đợi. */
+export async function queueReviewSubmission(
+  taskId: string,
+  note: string,
+  photoUris: string[],
+): Promise<void> {
+  await enqueueOutbox({ kind: 'SUBMIT_REVIEW', taskId, note, photoUris });
+}
+
+/** Gửi lại một mục trong hàng đợi (dùng bởi `flushOutbox`) — ném lỗi để outbox quyết định giữ/bỏ. */
+async function sendOutboxItem(item: OutboxItem): Promise<void> {
+  if (item.kind === 'CHECK_IN') {
+    await checkIn('', item.taskId, item.note || undefined, item.idempotencyKey);
+    return;
+  }
+  await submitReview(item.taskId, item.note, item.photoUris ?? []);
+}
+
+setOutboxSender(sendOutboxItem);

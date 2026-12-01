@@ -22,6 +22,7 @@ import {
   useCheckOut,
   useMyAttendanceRequests,
   useMyTimesheets,
+  useOutboxItems,
   useRespondAssignment,
   useSubmitReview,
   useTask,
@@ -59,6 +60,8 @@ export function TaskDetailScreen() {
   const checkOut = useCheckOut(volunteerId);
   const cancelRequest = useCancelAttendanceRequest(volunteerId);
   const { data: progress = [] } = useTaskProgress(params.taskId);
+  // Thao tác bị kẹt vì mất mạng (đơn vào ca / bài nộp duyệt) → hiện nhắc "đang chờ gửi".
+  const outbox = useOutboxItems().filter((item) => item.taskId === params.taskId);
   // Điều kiện bắt đầu việc: tới giờ bắt đầu / đủ thành viên / đã cấp đủ vật tư (12/11/2026).
   const {
     data: startEligibility,
@@ -152,11 +155,12 @@ export function TaskDetailScreen() {
     if (photos.length === 0) return setPhotoError(true);
     setSubmitError(null);
     try {
-      await submitReview.mutateAsync({ note: note.trim(), photoUris: photos });
+      const result = await submitReview.mutateAsync({ note: note.trim(), photoUris: photos });
       setReviewing(false);
       setNote('');
       setPhotos([]);
-      toast(t('tasks.reviewSubmitted', { name: task.title }));
+      // Mất mạng → đã lưu trên máy, outbox tự gửi lại khi có kết nối.
+      toast(result.queued ? t('tasks.reviewQueued') : t('tasks.reviewSubmitted', { name: task.title }));
     } catch (error) {
       // Không im lặng: hiện lỗi ngay trong modal (toast có thể bị modal che).
       const raw = error instanceof ApiError ? error.message : '';
@@ -219,9 +223,11 @@ export function TaskDetailScreen() {
     try {
       const result = await checkIn.mutateAsync({ taskId: task.id });
       toast(
-        result.pendingApproval
-          ? t('tasks.checkInPending')
-          : t('timesheets.checkedIn', { time: result.timesheet?.checkIn ?? '' }),
+        result.queued
+          ? t('tasks.checkInQueued')
+          : result.pendingApproval
+            ? t('tasks.checkInPending')
+            : t('timesheets.checkedIn', { time: result.timesheet?.checkIn ?? '' }),
       );
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
@@ -379,6 +385,11 @@ export function TaskDetailScreen() {
                     ? t('tasks.workInProgress')
                     : t('tasks.workNotStarted')}
             </AppText>
+            {outbox.length > 0 ? (
+              <AppText variant="sub" color={colors.dangerFg}>
+                {t('tasks.outboxPending', { count: outbox.length })}
+              </AppText>
+            ) : null}
             {startBlocked ? (
               <View style={styles.blockers}>
                 <AppText variant="label" color={colors.dangerFg}>

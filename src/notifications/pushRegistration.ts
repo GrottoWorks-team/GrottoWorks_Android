@@ -64,21 +64,43 @@ export async function unregisterPushToken(): Promise<void> {
 }
 
 /**
- * Chạm vào thông báo trên khay khi app đang mở/đang chạy nền: đánh dấu đã đọc để
- * badge không còn, và trả về `referenceType/referenceId` cho nơi gọi tự điều hướng
- * (điều hướng sâu cần navigation ref — xem ghi chú trong NotificationBridge).
+ * Chạm vào thông báo trên khay khi app đang mở/đang chạy nền: trả về
+ * `referenceType/referenceId` (để mở đúng nhiệm vụ) và `notificationId` (để đánh
+ * dấu đã đọc, khỏi phải mở tab Thông báo).
  */
-export function onPushTapped(
-  handler: (reference: { type?: string; id?: string }) => void,
-): () => void {
+export interface PushTarget {
+  type?: string;
+  id?: string;
+  notificationId?: string;
+}
+
+const asTarget = (
+  data: { referenceType?: string | null; referenceId?: string | null; notificationId?: string | null } | undefined,
+): PushTarget => ({
+  ...(data?.referenceType ? { type: data.referenceType } : {}),
+  ...(data?.referenceId ? { id: data.referenceId } : {}),
+  ...(data?.notificationId ? { notificationId: data.notificationId } : {}),
+});
+
+export function onPushTapped(handler: (target: PushTarget) => void): () => void {
   const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-    const data = response.notification.request.content.data as
-      | { referenceType?: string | null; referenceId?: string | null }
-      | undefined;
-    handler({
-      ...(data?.referenceType ? { type: data.referenceType } : {}),
-      ...(data?.referenceId ? { id: data.referenceId } : {}),
-    });
+    handler(asTarget(response.notification.request.content.data as Parameters<typeof asTarget>[0]));
   });
   return () => subscription.remove();
+}
+
+/**
+ * App bị kill rồi mở lên bằng cách chạm thông báo: đọc "response cuối" một lần rồi
+ * xoá đi để lần mở app sau không điều hướng lặp lại.
+ */
+export async function consumeInitialPushTarget(): Promise<PushTarget | null> {
+  try {
+    const response = await Notifications.getLastNotificationResponseAsync();
+    if (!response) return null;
+    await Notifications.clearLastNotificationResponseAsync();
+    return asTarget(response.notification.request.content.data as Parameters<typeof asTarget>[0]);
+  } catch (error) {
+    console.warn('[push] không đọc được thông báo mở app:', error);
+    return null;
+  }
 }

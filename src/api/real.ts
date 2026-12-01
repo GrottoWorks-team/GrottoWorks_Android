@@ -660,7 +660,7 @@ export interface AttendanceRequestDto {
 }
 
 /** UUID v4 đơn giản (BE bắt buộc header `Idempotency-Key` là UUID). */
-function newIdempotencyKey(): string {
+export function newIdempotencyKey(): string {
   const hex = (n: number) =>
     Array.from({ length: n }, () => Math.floor(Math.random() * 16).toString(16)).join('');
   return `${hex(8)}-${hex(4)}-4${hex(3)}-a${hex(3)}-${hex(12)}`;
@@ -681,6 +681,7 @@ export async function myAcceptedAssignmentReal(taskId: string): Promise<Assignme
 export async function requestCheckInReal(
   taskId: string,
   note?: string,
+  idempotencyKey?: string,
 ): Promise<AttendanceRequestDto> {
   const assignment = await myAcceptedAssignmentReal(taskId);
   if (!assignment) throw new Error('ASSIGNMENT_NOT_FOUND');
@@ -688,7 +689,7 @@ export async function requestCheckInReal(
     `/task-assignments/${assignment.id}/attendance/check-in-requests`,
     {
       method: 'POST',
-      headers: { 'Idempotency-Key': newIdempotencyKey() },
+      headers: { 'Idempotency-Key': idempotencyKey ?? newIdempotencyKey() },
       body: { note: note?.trim() || null },
     },
   );
