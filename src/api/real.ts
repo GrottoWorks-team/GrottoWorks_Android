@@ -755,13 +755,13 @@ export async function myAttendanceRequestsReal(
 // cho Ban phụ trách. Trong lúc làm nhiệm vụ, nếu thiếu vật tư khẩn cấp, TNV được tự
 // mua rồi ghi nhận tại đây (bắt buộc có hoá đơn, tổng tiền < 500.000đ).
 
-/** Biên lai mua khẩn cấp đã ghi nhận (`POST /tasks/{taskId}/emergency-purchases`). */
+/** Biên lai hoàn tiền vật tư đã gửi (`POST /tasks/{taskId}/reimbursements`). */
 export interface EmergencyPurchaseReceiptDto {
   id: string;
   workAreaId: string;
   seasonId: string;
   taskId?: string | null;
-  /** `MO_SELF_PURCHASE` | `VOLUNTEER_EMERGENCY`. */
+  /** `MO_SELF_PURCHASE` | `VOLUNTEER_EMERGENCY` | `TASK_LEADER_REIMBURSEMENT`. */
   source: string;
   buyerName: string;
   supplierName?: string | null;
@@ -771,9 +771,16 @@ export interface EmergencyPurchaseReceiptDto {
   invoiceFileIds: string[];
   note?: string | null;
   createdAt: string;
+  /** 02/12/2026: `PENDING_APPROVAL` → PARISH duyệt chi thì sổ quỹ mới ghi Chi. */
+  status?: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
+  /** Người được hoàn tiền (trưởng nhóm nhiệm vụ đã bỏ tiền). */
+  payeeUserId?: string | null;
 }
 
-/** POST /api/v1/tasks/{taskId}/emergency-purchases — TNV đang làm việc ghi nhận mua khẩn cấp. */
+/**
+ * POST /api/v1/tasks/{taskId}/reimbursements — trưởng nhóm nhiệm vụ (hoặc TNV được nhận việc) đã tự mua vật tư thiếu,
+ * gửi hoá đơn để MO nhập lên hệ thống và Ban hành giáo duyệt chi.
+ */
 export async function recordEmergencyPurchaseReal(input: {
   taskId: string;
   buyerName: string;
@@ -784,7 +791,7 @@ export async function recordEmergencyPurchaseReal(input: {
   receiptFileIds: string[];
   note?: string;
 }): Promise<EmergencyPurchaseReceiptDto> {
-  return await http<EmergencyPurchaseReceiptDto>(`/tasks/${input.taskId}/emergency-purchases`, {
+  return await http<EmergencyPurchaseReceiptDto>(`/tasks/${input.taskId}/reimbursements`, {
     method: 'POST',
     body: {
       buyerName: input.buyerName.trim(),
