@@ -40,6 +40,10 @@ export function buildSceneHtml(scene: MockScene): string {
   var canvas = document.getElementById('c');
   var ctx = canvas.getContext('2d');
   var W = 1, H = 1, yaw = DEFAULT_YAW, dragging = null;
+  // Camera: 1 ngón = xoay, 2 ngón = DI CHUYỂN + phóng to (trước đây chỉ xoay quanh tâm).
+  var zoom = 1, panX = 0, panY = 0;
+  var pointers = new Map();
+  var pinch = null;
 
   function shade(hex, f) {
     var r = parseInt(hex.slice(1, 3), 16);
@@ -77,9 +81,9 @@ export function buildSceneHtml(scene: MockScene): string {
 
   function draw() {
     ctx.clearRect(0, 0, W, H);
-    var scale = Math.min(W, H) / 6.2;
-    var cx = W / 2;
-    var baseY = H * 0.8;
+    var scale = (Math.min(W, H) / 6.2) * zoom;
+    var cx = W / 2 + panX;
+    var baseY = H * 0.8 + panY;
     drawGround(scale, cx, baseY);
 
     var faces = [];
@@ -138,23 +142,71 @@ export function buildSceneHtml(scene: MockScene): string {
     draw();
   }
 
+  function gesture() {
+    var pts = Array.from(pointers.values());
+    return { pts: pts, single: pts.length === 1 ? pts[0] : null, pair: pts.length >= 2 ? [pts[0], pts[1]] : null };
+  }
+
   canvas.addEventListener('pointerdown', function (e) {
-    dragging = { x: e.clientX, yaw: yaw };
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY });
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* bỏ qua */ }
+    var g = gesture();
+    if (g.single) dragging = { x: g.single.x, yaw: yaw };
+    if (g.pair) {
+      var dx = g.pair[1].x - g.pair[0].x;
+      var dy = g.pair[1].y - g.pair[0].y;
+      pinch = {
+        dist: Math.sqrt(dx * dx + dy * dy) || 1,
+        zoom: zoom,
+        midX: (g.pair[0].x + g.pair[1].x) / 2,
+        midY: (g.pair[0].y + g.pair[1].y) / 2,
+        panX: panX,
+        panY: panY
+      };
+    }
   });
+
   canvas.addEventListener('pointermove', function (e) {
-    if (!dragging) return;
-    yaw = dragging.yaw + (e.clientX - dragging.x) * 0.01;
-    draw();
+    var p = pointers.get(e.pointerId);
+    if (!p) return;
+    p.x = e.clientX;
+    p.y = e.clientY;
+    var g = gesture();
+    if (g.pair && pinch) {
+      var dx = g.pair[1].x - g.pair[0].x;
+      var dy = g.pair[1].y - g.pair[0].y;
+      var dist = Math.sqrt(dx * dx + dy * dy) || 1;
+      zoom = Math.max(0.5, Math.min(3, pinch.zoom * (dist / pinch.dist)));
+      // Di chuyển cảnh theo độ dời của điểm giữa hai ngón.
+      panX = pinch.panX + ((g.pair[0].x + g.pair[1].x) / 2 - pinch.midX);
+      panY = pinch.panY + ((g.pair[0].y + g.pair[1].y) / 2 - pinch.midY);
+      dragging = null;
+      draw();
+      return;
+    }
+    if (g.single && dragging) {
+      yaw = dragging.yaw + (g.single.x - dragging.x) * 0.01;
+      draw();
+    }
   });
+
   function endDrag(e) {
-    dragging = null;
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (pointers.size === 0) dragging = null;
+    else {
+      var g = gesture();
+      dragging = g.single ? { x: g.single.x, yaw: yaw } : null;
+    }
     try { canvas.releasePointerCapture(e.pointerId); } catch (err) { /* bỏ qua */ }
   }
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
 
-  window.__resetView = function () { yaw = DEFAULT_YAW; draw(); };
+  // Nhấp đúp để đưa cảnh về giữa (khi lỡ kéo lệch).
+  canvas.addEventListener('dblclick', function () { window.__resetView(); });
+
+  window.__resetView = function () { yaw = DEFAULT_YAW; zoom = 1; panX = 0; panY = 0; pinch = null; dragging = null; draw(); };
   window.addEventListener('resize', resize);
 
   resize();

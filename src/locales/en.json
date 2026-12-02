@@ -69,7 +69,7 @@
   "tasks.model3dTitle": "Area 3D model",
   "tasks.model3dHint": "View the construction layer linked to the task you accepted.",
   "tasks.model3dOpen": "View 3D layer",
-  "tasks.model3dRotateHint": "Construction layer linked to your task. Drag on the model to rotate.",
+  "tasks.model3dRotateHint": "Construction layer linked to your task. Drag with one finger to rotate, two fingers to pan/zoom, double-tap to recenter.",
   "tasks.model3dReset": "Reset view",
   "tasks.model3dDemoNote": "Illustrative construction layer (in-app demo data). Once the server provides the 3D model API, the real layer of your task will appear here.",
   "tasks.modelLinkedLayersTitle": "Layers linked to the task",

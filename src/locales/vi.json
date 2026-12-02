@@ -69,7 +69,7 @@
   "tasks.model3dTitle": "Mô hình 3D của khu vực",
   "tasks.model3dHint": "Xem lớp thi công gắn với nhiệm vụ bạn đã nhận.",
   "tasks.model3dOpen": "Xem lớp mô hình 3D",
-  "tasks.model3dRotateHint": "Lớp thi công gắn với nhiệm vụ của bạn. Kéo lên mô hình để xoay.",
+  "tasks.model3dRotateHint": "Lớp thi công gắn với nhiệm vụ của bạn. Kéo 1 ngón để xoay, 2 ngón để di chuyển/phóng to, nhấp đúp để về giữa.",
   "tasks.model3dReset": "Xoay lại",
   "tasks.model3dDemoNote": "Hình minh hoạ lớp thi công (dữ liệu demo trong app). Khi máy chủ có API mô hình 3D, lớp thật của nhiệm vụ sẽ hiện ở đây.",
   "tasks.modelLinkedLayersTitle": "Lớp gắn với nhiệm vụ",
