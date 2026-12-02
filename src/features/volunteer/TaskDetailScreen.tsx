@@ -1,5 +1,5 @@
 // Chi tiết nhiệm vụ (TNV): info + tiêu chí hoàn thành + kỹ năng + vật tư,
-// và hành động theo trạng thái phân công của chính TNV (nhận/từ chối/gửi duyệt).
+// và hành động theo trạng thái phân công của chính TNV (nhận/từ chối/cập nhật tiến độ/gửi duyệt).
 import { useState } from 'react';
 import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -24,6 +24,7 @@ import {
   useMyTimesheets,
   useOutboxItems,
   useRespondAssignment,
+  useSubmitProgress,
   useSubmitReview,
   useTask,
   useTaskMaterials,
@@ -56,6 +57,7 @@ export function TaskDetailScreen() {
   const { data: attendanceRequests = [] } = requestsQuery;
   const respond = useRespondAssignment(volunteerId);
   const submitReview = useSubmitReview(volunteerId, params.taskId);
+  const submitProgress = useSubmitProgress(volunteerId, params.taskId);
   const checkIn = useCheckIn(volunteerId);
   const checkOut = useCheckOut(volunteerId);
   const cancelRequest = useCancelAttendanceRequest(volunteerId);
@@ -90,6 +92,12 @@ export function TaskDetailScreen() {
   const [photos, setPhotos] = useState<string[]>([]);
   const [photoError, setPhotoError] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // Cập nhật tiến độ từng phần (02/12/2026): % + ghi chú + ảnh tuỳ chọn.
+  const [progressing, setProgressing] = useState(false);
+  const [progressPercent, setProgressPercent] = useState(50);
+  const [progressNote, setProgressNote] = useState('');
+  const [progressPhotos, setProgressPhotos] = useState<string[]>([]);
+  const [progressError, setProgressError] = useState<string | null>(null);
 
   if (isPending) {
     return (
@@ -182,6 +190,37 @@ export function TaskDetailScreen() {
     setReviewing(true);
   };
 
+  const openProgress = () => {
+    const last = progress.find((entry) => !entry.isSubmission)?.percent ?? 0;
+    const next = Math.min(90, Math.max(10, Math.round((last + 10) / 10) * 10));
+    setProgressPercent(next);
+    setProgressNote('');
+    setProgressPhotos([]);
+    setProgressError(null);
+    setProgressing(true);
+  };
+
+  const onSubmitProgress = async () => {
+    setProgressError(null);
+    try {
+      await submitProgress.mutateAsync({
+        percent: progressPercent,
+        note: progressNote.trim() || undefined,
+        photoUris: progressPhotos,
+      });
+      setProgressing(false);
+      toast(t('tasks.progressSubmitted', { percent: progressPercent }));
+    } catch (error) {
+      const raw = error instanceof ApiError ? error.message : '';
+      const friendly = /TASK_PROGRESS_PERCENT_INVALID/i.test(raw)
+        ? t('errors.TASK_PROGRESS_PERCENT_INVALID')
+        : /EVIDENCE_UPLOAD|UPLOAD_SIZE/i.test(raw)
+          ? t('tasks.evidenceUploadFailed')
+          : raw || t('common.error');
+      setProgressError(friendly);
+    }
+  };
+
   // Vào ca: BE tạo đơn PENDING chờ trưởng khu duyệt (việc chỉ IN_PROGRESS sau khi duyệt).
   const openSession = timesheets.find((ts) => ts.status === 'OPEN');
   const myAssignmentId = task.assignments?.find((row) => row.volunteerId === volunteerId)?.assignmentId;
@@ -253,6 +292,15 @@ export function TaskDetailScreen() {
     myStatus === 'ACCEPTED' &&
     (task.status === 'DOING' || task.status === 'REVISE') &&
     (!hasTeamLeader || isTeamLeader);
+
+  // Cập nhật tiến độ từng phần: chỉ khi việc đang chạy và TNV là người gửi tiến độ
+  // (trưởng nhóm nếu có, ngược lại mọi thành viên đã nhận việc).
+  const canReportProgress =
+    !isPurchase &&
+    myStatus === 'ACCEPTED' &&
+    (task.status === 'DOING' || task.status === 'REVISE' || task.backendStatus === 'IN_PROGRESS') &&
+    (!hasTeamLeader || isTeamLeader);
+  const lastProgress = progress.find((entry) => !entry.isSubmission);
 
   return (
     <Screen>
@@ -475,6 +523,22 @@ export function TaskDetailScreen() {
           </Card>
         ) : null}
 
+        {canReportProgress && (
+          <Card style={styles.card}>
+            <AppText variant="label">{t('tasks.progressUpdateTitle')}</AppText>
+            <AppText variant="sub">
+              {lastProgress
+                ? t('tasks.progressLast', { percent: lastProgress.percent })
+                : t('tasks.progressUpdateHint')}
+            </AppText>
+            <Button
+              label={t('tasks.progressUpdateAction')}
+              variant="outline"
+              onPress={openProgress}
+            />
+          </Card>
+        )}
+
         {canSubmitReview && (
           <Button
             label={t('tasks.submitReview')}
@@ -584,6 +648,57 @@ export function TaskDetailScreen() {
         </Pressable>
       </Modal>
 
+      {/* Modal cập nhật tiến độ từng phần — % + ghi chú + ảnh tuỳ chọn. */}
+      <Modal visible={progressing} transparent animationType="fade">
+        <Pressable style={styles.backdrop} onPress={() => setProgressing(false)}>
+          <Pressable style={[styles.modal, styles.reviewModal]} onPress={() => undefined}>
+            <AppText variant="h2">{t('tasks.progressUpdateTitle')}</AppText>
+            <ScrollView contentContainerStyle={styles.reviewScroll} keyboardShouldPersistTaps="handled">
+              <View style={styles.percentRow}>
+                <Button
+                  label="−10"
+                  variant="outline"
+                  size="sm"
+                  onPress={() => setProgressPercent((value) => Math.max(5, value - 10))}
+                />
+                <AppText variant="h1">{progressPercent}%</AppText>
+                <Button
+                  label="+10"
+                  variant="outline"
+                  size="sm"
+                  onPress={() => setProgressPercent((value) => Math.min(95, value + 10))}
+                />
+              </View>
+              <AppText variant="sub">{t('tasks.progressPercentHint')}</AppText>
+              <TextInput
+                value={progressNote}
+                onChangeText={setProgressNote}
+                multiline
+                placeholder={t('tasks.progressNotePlaceholder')}
+                placeholderTextColor={colors.faint}
+                style={styles.textarea}
+              />
+              <PhotoPicker photos={progressPhotos} onChange={setProgressPhotos} />
+              {progressError ? <AppText style={styles.errorText}>{progressError}</AppText> : null}
+            </ScrollView>
+            <View style={styles.actions}>
+              <Button
+                label={t('common.cancel')}
+                variant="outline"
+                onPress={() => setProgressing(false)}
+                style={styles.flex1}
+              />
+              <Button
+                label={t('tasks.progressSubmit')}
+                onPress={onSubmitProgress}
+                loading={submitProgress.isPending}
+                style={styles.flex1}
+              />
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
       {/* Modal gửi duyệt hoàn thành — bắt buộc kèm ảnh minh chứng. */}
       <Modal visible={reviewing} transparent animationType="fade">
         <Pressable style={styles.backdrop} onPress={() => setReviewing(false)}>
@@ -674,6 +789,13 @@ const styles = StyleSheet.create({
   inviteCard: { borderColor: colors.pendingFg },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
   flex1: { flex: 1 },
+  percentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    marginBottom: spacing.xs,
+  },
   blockers: { gap: 4, marginTop: spacing.xs },
   blockerItem: { color: colors.dangerFg },
   statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

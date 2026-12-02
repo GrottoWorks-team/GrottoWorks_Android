@@ -1183,6 +1183,29 @@ export async function taskProgressReal(taskId: string): Promise<TaskProgressDto[
 }
 
 /**
+ * Cập nhật tiến độ từng phần: `POST /api/v1/tasks/{taskId}/progress` (BE role VOLUNTEER).
+ * `percentComplete` 1–99 không đổi trạng thái việc; ảnh minh chứng tuỳ chọn (upload trước để lấy `fileId`).
+ */
+export async function addTaskProgressReal(
+  taskId: string,
+  input: { percent: number; note?: string | null; photoUris?: string[] },
+): Promise<TaskProgressDto> {
+  const evidence: ProgressEvidenceDto[] = [];
+  for (const uri of input.photoUris ?? []) {
+    evidence.push({ fileId: await uploadEvidenceFile(uri), caption: null });
+  }
+  return await http<TaskProgressDto>(`/tasks/${taskId}/progress`, {
+    method: 'POST',
+    body: {
+      percentComplete: input.percent,
+      note: input.note ?? null,
+      evidence,
+      version: null,
+    },
+  });
+}
+
+/**
  * GET /api/v1/work-areas/{areaId}/design-scene — bản thiết kế 3D đã lưu của khu vực
  * (02/12/2026). `null` = khu vực chưa có bản thiết kế (BE trả 204).
  */

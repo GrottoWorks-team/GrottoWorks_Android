@@ -36,6 +36,7 @@ import {
   registerForTask,
   requestCorrection,
   respondAssignment,
+  submitProgress,
   submitReview,
   updateNotificationPreferences,
   updateUser,
@@ -303,6 +304,26 @@ export function useSubmitReview(volunteerId: string, taskId: string) {
       if (result.queued) return;
       void qc.invalidateQueries({ queryKey: keys.task(taskId) });
       invalidateTaskData(qc, volunteerId);
+    },
+  });
+}
+
+export interface SubmitProgressArgs {
+  /** 1–99 %: cập nhật từng phần, không đổi trạng thái việc. */
+  percent: number;
+  note?: string;
+  photoUris?: string[];
+}
+
+/** Cập nhật tiến độ từng phần — `POST /tasks/{taskId}/progress` (02/12/2026). */
+export function useSubmitProgress(volunteerId: string, taskId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ percent, note, photoUris }: SubmitProgressArgs) =>
+      submitProgress(taskId, percent, note, photoUris ?? []),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [...keys.task(taskId), 'progress'] });
+      void qc.invalidateQueries({ queryKey: keys.task(taskId) });
     },
   });
 }

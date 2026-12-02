@@ -14,6 +14,7 @@ import type { EmergencyPurchaseReceiptDto, TaskStartEligibilityDto } from './rea
 import type { DesignSceneDto } from '../features/volunteer/designScene';
 import {
   activeSeasonReal,
+  addTaskProgressReal,
   applyForTaskReal,
   areaTasksReal,
   cancelAttendanceRequestReal,
@@ -321,6 +322,23 @@ export async function listTaskProgress(taskId: string): Promise<TaskProgressEntr
       ...(row.approvedAt ? { approvedAt: row.approvedAt } : {}),
     }))
     .sort((a, b) => (a.submittedAt < b.submittedAt ? 1 : -1));
+}
+
+/**
+ * Cập nhật tiến độ từng phần (1–99 %): `POST /tasks/{taskId}/progress`.
+ * Khác `submitReview` (nộp hoàn thành 100 % + bắt buộc ảnh): ở đây ảnh là tuỳ chọn và
+ * trạng thái việc không đổi.
+ */
+export async function submitProgress(
+  taskId: string,
+  percent: number,
+  note?: string,
+  photoUris: string[] = [],
+): Promise<void> {
+  if (!Number.isInteger(percent) || percent < 1 || percent > 99) {
+    throw new Error('TASK_PROGRESS_PERCENT_INVALID');
+  }
+  await addTaskProgressReal(taskId, { percent, note: note?.trim() || null, photoUris });
 }
 
 // ── Bản thiết kế 3D của khu vực ─────────────────────────────────────────────
