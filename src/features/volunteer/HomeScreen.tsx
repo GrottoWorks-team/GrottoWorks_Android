@@ -1,8 +1,9 @@
-// Trang chủ TNV: giờ đóng góp (nổi bật), lời mời đang chờ, đơn đăng ký của tôi,
-// gợi ý task đang tuyển, nhiệm vụ đang làm.
+// Trang chủ TNV (02/12/2026): lưới LỐI TẮT HÀNH ĐỘNG ở đầu trang (đăng ký việc, việc của tôi,
+// ghi giờ, gửi hoá đơn đã mua giúp, quyên góp, cho mượn) → giờ đóng góp → lời mời/đơn đăng ký → gợi ý.
 import { useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -81,6 +82,30 @@ export function HomeScreen() {
           title={t('home.greeting', { name: user?.name ?? '' })}
           sub={t('app.parish')}
         />
+
+        {/* Lối tắt hành động — việc hay dùng phải với tới được từ màn đầu. */}
+        <View style={styles.quickWrap}>
+          {[
+            { key: 'register', icon: 'search' as const, onPress: () => navigation.navigate('Tasks', { screen: 'TaskList' }) },
+            { key: 'myTasks', icon: 'clipboard' as const, onPress: () => navigation.navigate('Tasks', { screen: 'TaskList' }) },
+            { key: 'logHours', icon: 'time' as const, onPress: () => navigation.navigate('Contributions', { screen: 'Timesheet' }) },
+            { key: 'receipt', icon: 'receipt' as const, onPress: () => navigation.navigate('Tasks', { screen: 'TaskList' }) },
+            { key: 'pledge', icon: 'gift' as const, onPress: () => navigation.navigate('Contributions', { screen: 'Pledge' }) },
+            { key: 'loan', icon: 'swap-horizontal' as const, onPress: () => navigation.navigate('Contributions', { screen: 'LoanOffer' }) },
+          ].map((action) => (
+            <Pressable
+              key={action.key}
+              accessibilityRole="button"
+              onPress={action.onPress}
+              style={({ pressed }) => [styles.quickTile, pressed && styles.quickTilePressed]}
+            >
+              <Ionicons name={action.icon} size={22} color={colors.pine} />
+              <AppText variant="sub" style={styles.quickLabel} numberOfLines={2}>
+                {t(`home.quick.${action.key}`)}
+              </AppText>
+            </Pressable>
+          ))}
+        </View>
 
         {/* Giờ đóng góp — điểm nhấn chính của trang chủ */}
         <Card style={styles.hoursCard}>
@@ -234,6 +259,26 @@ function RegRow({ reg, onPress }: { reg: VolunteerReg; onPress: () => void }) {
 
 const styles = StyleSheet.create({
   scroll: { padding: spacing.lg, gap: spacing.xl },
+  quickWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  quickTile: {
+    width: '31%',
+    minHeight: 84,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    backgroundColor: colors.panel,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.xs,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  quickTilePressed: { opacity: 0.7 },
+  quickLabel: { textAlign: 'center', fontSize: 11, lineHeight: 14 },
   hoursCard: {
     backgroundColor: colors.pine,
     borderColor: colors.pine,
