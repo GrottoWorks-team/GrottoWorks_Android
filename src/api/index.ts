@@ -12,6 +12,7 @@
 import { ApiError } from './client';
 import type { EmergencyPurchaseReceiptDto, TaskApplicationDto, TaskStartEligibilityDto } from './real';
 import type { DesignSceneDto } from '../features/volunteer/designScene';
+import type { DesignAssetSummaryDto } from './real';
 import {
   activeSeasonReal,
   addTaskProgressReal,
@@ -21,6 +22,7 @@ import {
   communitiesReal,
   contributionNeedsReal,
   currentUser,
+  designAssetsReal,
   designSceneReal,
   listAreasReal,
   loginReal,
@@ -360,6 +362,14 @@ export async function submitProgress(
  */
 export async function getDesignScene(areaId: string): Promise<DesignSceneDto | null> {
   return designSceneReal(areaId);
+}
+
+/**
+ * `GET /api/v1/design-assets` — kích thước thật của các mẫu 3D đã phát hành.
+ * 03/12/2026: app TNV vẽ khối hộp theo `kích thước mẫu × scale` giống trình dựng web.
+ */
+export async function getDesignAssets(): Promise<DesignAssetSummaryDto[]> {
+  return await designAssetsReal();
 }
 
 // ── Giờ đóng góp ─────────────────────────────────────────────────────────────

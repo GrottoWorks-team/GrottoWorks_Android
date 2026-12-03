@@ -1223,6 +1223,22 @@ export async function designSceneReal(areaId: string): Promise<DesignSceneDto | 
   return dto ?? null;
 }
 
+/** `DesignAssetDto` của `GET /design-assets` — dùng kích thước thật để vẽ khối hộp ở app TNV. */
+export interface DesignAssetSummaryDto {
+  code: string;
+  realWidthM: number;
+  realHeightM: number;
+  realDepthM: number;
+}
+
+/**
+ * GET /api/v1/design-assets — catalog mẫu 3D đã phát hành (mọi vai trò đã đăng nhập đều đọc được).
+ * 03/12/2026: app TNV cần kích thước thật của mẫu để vẽ đúng như trình dựng web.
+ */
+export async function designAssetsReal(): Promise<DesignAssetSummaryDto[]> {
+  return await http<DesignAssetSummaryDto[]>('/design-assets');
+}
+
 /**
  * Nộp hoàn thành: `POST /tasks/{taskId}/submit` (lần đầu) hoặc `/resubmit`
  * (khi leader yêu cầu sửa). Ảnh minh chứng phải upload trước để lấy `fileId`.

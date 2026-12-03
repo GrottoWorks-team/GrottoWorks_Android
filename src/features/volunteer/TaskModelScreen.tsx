@@ -18,8 +18,8 @@ import { AppText } from '../../components/AppText';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
-import { getDesignScene } from '../../api';
-import { focusOnTask, toRenderableScene } from './designScene';
+import { getDesignAssets, getDesignScene } from '../../api';
+import { focusOnTask, toRenderableScene, type AssetSizeLookup } from './designScene';
 import type { MockScene } from './mockScene';
 import { buildSceneHtml } from './sceneHtml';
 import { colors, radius, spacing } from '../../theme/tokens';
@@ -45,9 +45,23 @@ export function TaskModelScreen() {
     queryKey: ['design-scene', params.areaId],
     queryFn: () => getDesignScene(params.areaId),
   });
+  // 03/12/2026: kích thước thật của mẫu 3D (catalog) — cùng công thức với trình dựng web.
+  const assetsQuery = useQuery({
+    queryKey: ['design-assets'],
+    queryFn: getDesignAssets,
+    staleTime: 60_000,
+  });
+  const assetSize = useMemo<AssetSizeLookup>(() => {
+    const dims = new Map<string, [number, number, number]>();
+    for (const asset of assetsQuery.data ?? []) {
+      dims.set(asset.code, [asset.realWidthM, asset.realHeightM, asset.realDepthM]);
+    }
+    return (assetId: string) => dims.get(assetId);
+  }, [assetsQuery.data]);
   const scene = useMemo<MockScene | null>(
-    () => (sceneQuery.data ? toRenderableScene(params.areaId, sceneQuery.data) : null),
-    [params.areaId, sceneQuery.data],
+    () =>
+      sceneQuery.data ? toRenderableScene(params.areaId, sceneQuery.data, assetSize) : null,
+    [assetSize, params.areaId, sceneQuery.data],
   );
 
   // Chỉ giữ (các) lớp có `taskIds` chứa nhiệm vụ này.

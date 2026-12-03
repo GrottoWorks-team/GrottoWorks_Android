@@ -71,7 +71,7 @@
   "tasks.model3dOpen": "View 3D layer",
   "tasks.model3dRotateHint": "Construction layer linked to your task. Drag with one finger to rotate, two fingers to pan/zoom, double-tap to recenter.",
   "tasks.model3dReset": "Reset view",
-  "tasks.model3dDemoNote": "Illustrative construction layer (in-app demo data). Once the server provides the 3D model API, the real layer of your task will appear here.",
+  "tasks.model3dDemoNote": "Blocks approximate the leader's saved design: 3D asset size × each item's scale (.glb models are not downloaded in the app).",
   "tasks.modelLinkedLayersTitle": "Layers linked to the task",
   "tasks.modelNoLayer": "This task is not linked to any 3D model layer yet.",
   "tasks.modelLayerItems": "{{n}} items",

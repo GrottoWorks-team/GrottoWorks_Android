@@ -6,8 +6,9 @@
 // nhiệm vụ mình đã nhận** — không lộ toàn bộ công trình cho TNV khác lớp.
 //
 // Model `.glb` không tải trong app: scene chỉ có `assetId` + transform, nên mỗi
-// hạng mục được vẽ thành khối hộp theo kích thước ước lượng (1×1×1 m × scale) —
-// đủ để TNV hình dung vị trí/tầng của phần việc mình làm.
+// hạng mục được vẽ thành khối hộp có **kích thước mẫu × scale** — cùng công thức
+// với trình dựng web (xem `GrottoWorks_FE/src/features/builder/components/BuilderCanvas.tsx`),
+// nhờ vậy TNV thấy đúng hình khối mà trưởng khu đã dựng.
 import type { MockScene, SceneBox, SceneLayer } from './mockScene';
 
 export interface DesignSceneLayerDto {
@@ -59,10 +60,33 @@ const vec3 = (value: number[] | undefined, fallback: [number, number, number]) =
 ] as [number, number, number];
 
 /**
+ * Kích thước gốc (mét) của các mẫu primitive trong trình dựng web
+ * (`GrottoWorks_FE/src/features/builder/assets.ts`). Giữ đồng bộ khi web thêm mẫu mới.
+ */
+const PRIMITIVE_SIZES: Record<string, [number, number, number]> = {
+  'demo-block': [2, 1, 2],
+  'demo-pillar': [0.6, 3, 0.6],
+  'demo-beam': [4, 0.3, 0.3],
+  'demo-roof': [3, 2, 3],
+  'demo-plank': [3, 0.15, 1.2],
+  'demo-lamp': [0.5, 0.5, 0.5],
+};
+
+const DEFAULT_SIZE: [number, number, number] = [1, 1, 1];
+
+/** Kích thước mẫu theo `assetId` (mẫu `.glb` trong catalog → primitive → 1×1×1). */
+export type AssetSizeLookup = (assetId: string) => [number, number, number] | undefined;
+
+/**
  * DTO → dữ liệu render của `sceneHtml`. Tên lớp lấy từ bản thiết kế (không phải i18n key),
  * nên `SceneLayer.nameKey` để trống và UI dùng `name`.
+ * `assetSize` (tùy chọn): kích thước thật của mẫu từ `GET /design-assets`.
  */
-export function toRenderableScene(areaId: string, dto: DesignSceneDto): MockScene {
+export function toRenderableScene(
+  areaId: string,
+  dto: DesignSceneDto,
+  assetSize?: AssetSizeLookup,
+): MockScene {
   const layers: SceneLayer[] = (dto.scene?.layers ?? [])
     .map((layer) => ({
       id: layer.id,
@@ -76,14 +100,15 @@ export function toRenderableScene(areaId: string, dto: DesignSceneDto): MockScen
 
   const items: SceneBox[] = (dto.scene?.items ?? []).map((item) => {
     const scale = vec3(item.scale, [1, 1, 1]);
+    const base = assetSize?.(item.assetId) ?? PRIMITIVE_SIZES[item.assetId] ?? DEFAULT_SIZE;
     return {
       id: item.id,
       layerId: item.layerId,
-      // Khối 1 m × scale; dùng scale.y làm chiều cao để vẫn thấy khác biệt tầng.
+      // Kích thước mẫu × scale — cùng công thức với trình dựng web.
       size: [
-        Math.max(0.1, scale[0]),
-        Math.max(0.1, scale[1]),
-        Math.max(0.1, scale[2]),
+        Math.max(0.05, base[0] * scale[0]),
+        Math.max(0.05, base[1] * scale[1]),
+        Math.max(0.05, base[2] * scale[2]),
       ],
       position: vec3(item.position, [0, 0, 0]),
       color: colorFor(item.assetId),
