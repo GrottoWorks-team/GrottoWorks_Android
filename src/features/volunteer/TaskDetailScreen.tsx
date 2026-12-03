@@ -15,6 +15,7 @@ import { StatusTag } from '../../components/StatusTag';
 import { useToast } from '../../components/Toast';
 import { useAuth } from '../../auth/AuthContext';
 import { isRealApiActive, myAssignmentStatus, ApiError } from '../../api';
+import type { SubmitMaterialReportLine } from '../../api';
 import {
   useAreas,
   useCancelAttendanceRequest,
@@ -24,9 +25,12 @@ import {
   useMyTimesheets,
   useOutboxItems,
   useRespondAssignment,
+  useSubmitMaterialReport,
   useSubmitProgress,
   useSubmitReview,
   useTask,
+  useTaskAllocations,
+  useTaskMaterialReports,
   useTaskMaterials,
   useTaskProgress,
   useTaskStartEligibility,
@@ -62,6 +66,15 @@ export function TaskDetailScreen() {
   const checkOut = useCheckOut(volunteerId);
   const cancelRequest = useCancelAttendanceRequest(volunteerId);
   const { data: progress = [] } = useTaskProgress(params.taskId);
+  // Báo cáo vật tư sau khi việc xong (03/12/2026): BE chỉ nhận khi việc đã COMPLETED
+  // (hoặc CANCELLED còn phiếu cấp phát) → chỉ tải dữ liệu trong những trạng thái đó.
+  const materialStepActive =
+    task?.backendStatus === 'COMPLETED' || task?.backendStatus === 'CANCELLED';
+  const allocationsQuery = useTaskAllocations(params.taskId, Boolean(materialStepActive));
+  const { data: taskAllocations = [] } = allocationsQuery;
+  const reportsQuery = useTaskMaterialReports(params.taskId, Boolean(materialStepActive));
+  const { data: materialReports = [] } = reportsQuery;
+  const submitMaterialReport = useSubmitMaterialReport(volunteerId, params.taskId);
   // Thao tác bị kẹt vì mất mạng (đơn vào ca / bài nộp duyệt) → hiện nhắc "đang chờ gửi".
   const outbox = useOutboxItems().filter((item) => item.taskId === params.taskId);
   // Điều kiện bắt đầu việc: tới giờ bắt đầu / đủ thành viên / đã cấp đủ vật tư (12/11/2026).
@@ -98,6 +111,13 @@ export function TaskDetailScreen() {
   const [progressNote, setProgressNote] = useState('');
   const [progressPhotos, setProgressPhotos] = useState<string[]>([]);
   const [progressError, setProgressError] = useState<string | null>(null);
+  // Báo cáo vật tư: mỗi dòng cấp phát khai số còn dư / hỏng / mất.
+  const [reporting, setReporting] = useState(false);
+  const [reportQuantities, setReportQuantities] = useState<
+    Record<string, { remaining: string; damaged: string; lost: string }>
+  >({});
+  const [reportNote, setReportNote] = useState('');
+  const [reportError, setReportError] = useState<string | null>(null);
 
   if (isPending) {
     return (
@@ -301,6 +321,65 @@ export function TaskDetailScreen() {
     (task.status === 'DOING' || task.status === 'REVISE' || task.backendStatus === 'IN_PROGRESS') &&
     (!hasTeamLeader || isTeamLeader);
   const lastProgress = progress.find((entry) => !entry.isSubmission);
+
+  // Báo cáo vật tư (sau khi việc COMPLETED/CANCELLED): TNV của việc, ưu tiên trưởng nhóm.
+  const latestMaterialReport = materialReports[0];
+  const materialReportOpen =
+    !latestMaterialReport || latestMaterialReport.status === 'REVISION_REQUIRED';
+  const canReportMaterial =
+    myStatus === 'ACCEPTED' &&
+    (!hasTeamLeader || isTeamLeader) &&
+    (task.backendStatus === 'COMPLETED' ||
+      (task.backendStatus === 'CANCELLED' && taskAllocations.length > 0)) &&
+    materialReportOpen;
+  const allocationLines = taskAllocations.flatMap((allocation) =>
+    allocation.items.map((item) => ({ ...item, allocationId: allocation.id })),
+  );
+  // Việc thu dọn không được cấp vật tư vẫn phải gửi báo cáo rỗng (BE allowEmpty).
+  const allowsEmptyReport = task.taskType === 'DISMANTLE';
+
+  const openMaterialReport = () => {
+    const next: Record<string, { remaining: string; damaged: string; lost: string }> = {};
+    for (const line of allocationLines) {
+      next[line.id] = { remaining: String(line.allocatedQuantity), damaged: '0', lost: '0' };
+    }
+    setReportQuantities(next);
+    setReportNote('');
+    setReportError(null);
+    setReporting(true);
+  };
+
+  const onSubmitMaterialReport = async () => {
+    setReportError(null);
+    const items: SubmitMaterialReportLine[] = [];
+    for (const line of allocationLines) {
+      const draft = reportQuantities[line.id] ?? { remaining: '0', damaged: '0', lost: '0' };
+      const remaining = Number(draft.remaining.replace(',', '.'));
+      const damaged = Number(draft.damaged.replace(',', '.'));
+      const lost = Number(draft.lost.replace(',', '.'));
+      if ([remaining, damaged, lost].some((value) => !Number.isFinite(value) || value < 0)) {
+        setReportError(t('tasks.materialReportQuantityInvalid'));
+        return;
+      }
+      items.push({
+        materialAllocationItemId: line.id,
+        remainingQuantity: remaining,
+        damagedQuantity: damaged,
+        lostQuantity: lost,
+        note: null,
+      });
+    }
+    try {
+      await submitMaterialReport.mutateAsync({
+        items,
+        note: reportNote.trim() || null,
+      });
+      setReporting(false);
+      toast(t('tasks.materialReportSubmitted'));
+    } catch (error) {
+      setReportError(error instanceof ApiError ? error.message : t('common.error'));
+    }
+  };
 
   return (
     <Screen>
@@ -547,6 +626,48 @@ export function TaskDetailScreen() {
           />
         )}
 
+        {/* Báo cáo vật tư sau khi việc xong — MO nghiệm thu mới nhập phần dư về kho. */}
+        {materialStepActive && (latestMaterialReport || canReportMaterial || allocationLines.length > 0) ? (
+          <Card style={styles.card}>
+            <AppText variant="label">{t('tasks.materialReportTitle')}</AppText>
+            {latestMaterialReport ? (
+              <AppText variant="sub">
+                {latestMaterialReport.status === 'VERIFIED'
+                  ? t('tasks.materialReportStatusVerified')
+                  : latestMaterialReport.status === 'REVISION_REQUIRED'
+                    ? t('tasks.materialReportStatusRevision', {
+                        reason: latestMaterialReport.revisionReason ?? '—',
+                      })
+                    : t('tasks.materialReportStatusSubmitted')}
+              </AppText>
+            ) : (
+              <AppText variant="sub">
+                {allocationLines.length > 0
+                  ? t('tasks.materialReportHint')
+                  : t('tasks.materialReportEmptyHint')}
+              </AppText>
+            )}
+            {latestMaterialReport?.items.length ? (
+              <View style={styles.materialReportLines}>
+                {latestMaterialReport.items.map((item) => (
+                  <AppText key={item.id} variant="sub">
+                    {item.materialName}: {item.reportedRemainingQuantity}{' '}
+                    {item.unit ?? ''} dư · {item.reportedDamagedQuantity} hỏng ·{' '}
+                    {item.reportedLostQuantity} mất
+                  </AppText>
+                ))}
+              </View>
+            ) : null}
+            {canReportMaterial && (allocationLines.length > 0 || allowsEmptyReport) ? (
+              <Button
+                label={t('tasks.materialReportAction')}
+                variant={latestMaterialReport ? 'outline' : 'primary'}
+                onPress={openMaterialReport}
+              />
+            ) : null}
+          </Card>
+        ) : null}
+
         {/* Task đã có trưởng nhóm → TNV khác vẫn xem/ vào ca nhưng không nộp tiến độ. */}
         {hasTeamLeader && !isTeamLeader && myStatus === 'ACCEPTED' ? (
           <Card style={styles.card}>
@@ -699,6 +820,89 @@ export function TaskDetailScreen() {
         </Pressable>
       </Modal>
 
+      {/* Modal báo cáo vật tư — khai số còn dư / hỏng / mất cho từng dòng đã cấp. */}
+      <Modal visible={reporting} transparent animationType="fade">
+        <Pressable style={styles.backdrop} onPress={() => setReporting(false)}>
+          <Pressable style={[styles.modal, styles.reviewModal]} onPress={() => undefined}>
+            <AppText variant="h2">{t('tasks.materialReportTitle')}</AppText>
+            <ScrollView contentContainerStyle={styles.reviewScroll} keyboardShouldPersistTaps="handled">
+              {allocationLines.length === 0 ? (
+                <AppText variant="sub">{t('tasks.materialReportEmptyHint')}</AppText>
+              ) : (
+                allocationLines.map((line) => {
+                  const draft = reportQuantities[line.id] ?? {
+                    remaining: '0',
+                    damaged: '0',
+                    lost: '0',
+                  };
+                  const update = (field: 'remaining' | 'damaged' | 'lost') =>
+                    (value: string) =>
+                      setReportQuantities((prev) => ({
+                        ...prev,
+                        [line.id]: { ...draft, [field]: value },
+                      }));
+                  return (
+                    <View key={line.id} style={styles.materialReportRow}>
+                      <AppText variant="label">{line.materialName}</AppText>
+                      <AppText variant="sub">
+                        {t('tasks.materialReportAllocated', {
+                          qty: line.allocatedQuantity,
+                          unit: line.unit ?? '',
+                        })}
+                      </AppText>
+                      <View style={styles.materialReportInputs}>
+                        {(
+                          [
+                            ['remaining', t('tasks.materialReportRemaining')],
+                            ['damaged', t('tasks.materialReportDamaged')],
+                            ['lost', t('tasks.materialReportLost')],
+                          ] as const
+                        ).map(([field, label]) => (
+                          <View key={field} style={styles.materialReportInputBox}>
+                            <AppText variant="sub">{label}</AppText>
+                            <TextInput
+                              value={draft[field]}
+                              onChangeText={update(field)}
+                              keyboardType="decimal-pad"
+                              placeholder="0"
+                              placeholderTextColor={colors.faint}
+                              style={styles.textInput}
+                            />
+                          </View>
+                        ))}
+                      </View>
+                    </View>
+                  );
+                })
+              )}
+              <TextInput
+                value={reportNote}
+                onChangeText={setReportNote}
+                multiline
+                placeholder={t('tasks.materialReportNotePlaceholder')}
+                placeholderTextColor={colors.faint}
+                style={styles.textarea}
+              />
+              {reportError ? <AppText style={styles.errorText}>{reportError}</AppText> : null}
+            </ScrollView>
+            <View style={styles.actions}>
+              <Button
+                label={t('common.cancel')}
+                variant="outline"
+                onPress={() => setReporting(false)}
+                style={styles.flex1}
+              />
+              <Button
+                label={t('tasks.materialReportSubmit')}
+                onPress={onSubmitMaterialReport}
+                loading={submitMaterialReport.isPending}
+                style={styles.flex1}
+              />
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
       {/* Modal gửi duyệt hoàn thành — bắt buộc kèm ảnh minh chứng. */}
       <Modal visible={reviewing} transparent animationType="fade">
         <Pressable style={styles.backdrop} onPress={() => setReviewing(false)}>
@@ -827,4 +1031,23 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
   errorText: { color: colors.dangerFg, fontWeight: '600' },
+  // Báo cáo vật tư: danh sách dòng đã cấp + ô nhập số lượng.
+  materialReportLines: { gap: 2 },
+  materialReportRow: {
+    gap: 4,
+    paddingVertical: spacing.xs,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
+  },
+  materialReportInputs: { flexDirection: 'row', gap: spacing.sm },
+  materialReportInputBox: { flex: 1, gap: 2 },
+  textInput: {
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    color: colors.ink,
+    fontSize: 15,
+  },
 });

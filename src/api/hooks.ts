@@ -27,6 +27,9 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
   getTaskStartEligibility,
+  listTaskAllocations,
+  listTaskMaterialReports,
+  submitMaterialReport,
   queueCheckIn,
   queueReviewSubmission,
   recordEmergencyPurchase,
@@ -42,7 +45,12 @@ import {
   updateNotificationPreferences,
   updateUser,
 } from '../api';
-import type { EmergencyPurchaseInput, PledgeMaterialInput, ProfilePatch } from '../api';
+import type {
+  EmergencyPurchaseInput,
+  PledgeMaterialInput,
+  ProfilePatch,
+  SubmitMaterialReportLine,
+} from '../api';
 import { ApiError } from './client';
 import { subscribeOutbox, type OutboxItem } from '../lib/outbox';
 import type { Timesheet } from '../types';
@@ -66,6 +74,8 @@ export const keys = {
   contributionNeeds: ['contributionNeeds'] as const,
   materialAppeals: ['materialAppeals'] as const,
   communities: ['communities'] as const,
+  taskAllocations: (taskId: string) => ['task-allocations', taskId] as const,
+  taskMaterialReports: (taskId: string) => ['material-reports', taskId] as const,
 };
 
 export const useCommunities = () =>
@@ -326,6 +336,43 @@ export function useSubmitProgress(volunteerId: string, taskId: string) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: [...keys.task(taskId), 'progress'] });
       void qc.invalidateQueries({ queryKey: keys.task(taskId) });
+    },
+  });
+}
+
+// ── Báo cáo vật tư sau khi làm xong (03/12/2026) ────────────────────────────
+/** Vật tư đã cấp cho việc — dựng form báo cáo dư/hỏng/mất. */
+export const useTaskAllocations = (taskId: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.taskAllocations(taskId),
+    queryFn: () => listTaskAllocations(taskId),
+    enabled: Boolean(taskId) && enabled,
+  });
+
+/** Báo cáo vật tư đã nộp của việc (mới nhất trước). */
+export const useTaskMaterialReports = (taskId: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.taskMaterialReports(taskId),
+    queryFn: () => listTaskMaterialReports(taskId),
+    enabled: Boolean(taskId) && enabled,
+  });
+
+export interface SubmitMaterialReportArgs {
+  items: SubmitMaterialReportLine[];
+  note?: string | null;
+}
+
+/** Nộp báo cáo vật tư — `POST /tasks/{taskId}/material-reports`. */
+export function useSubmitMaterialReport(volunteerId: string, taskId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ items, note }: SubmitMaterialReportArgs) =>
+      submitMaterialReport(taskId, items, note),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.taskMaterialReports(taskId) });
+      void qc.invalidateQueries({ queryKey: keys.taskAllocations(taskId) });
+      void qc.invalidateQueries({ queryKey: keys.task(taskId) });
+      invalidateTaskData(qc, volunteerId);
     },
   });
 }

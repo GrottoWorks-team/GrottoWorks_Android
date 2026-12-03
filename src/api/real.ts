@@ -199,6 +199,96 @@ export interface MaterialDto {
   status: string;
 }
 
+// ── Vật tư được cấp cho việc + báo cáo vật tư sau khi làm xong (03/12/2026) ──
+/** Dòng phiếu cấp phát từ kho của khu (`MaterialAllocationDto.items[]`). */
+export interface AllocationItemDto {
+  id: string;
+  materialId: string;
+  materialCode?: string | null;
+  materialName: string;
+  unit?: string | null;
+  allocatedQuantity: number;
+}
+
+/** Phiếu cấp phát vật tư của một khu — `GET /api/v1/material-allocations?taskId=…`. */
+export interface AllocationDto {
+  id: string;
+  workAreaId: string;
+  workAreaName: string;
+  taskId?: string | null;
+  taskName?: string | null;
+  allocationDate?: string | null;
+  items: AllocationItemDto[];
+}
+
+/** Báo cáo vật tư TNV nộp sau khi việc xong (`TaskMaterialReportDto`). */
+export interface TaskMaterialReportItemDto {
+  id: string;
+  materialAllocationItemId: string;
+  materialId: string;
+  materialName: string;
+  unit?: string | null;
+  allocatedQuantity: number;
+  reportedRemainingQuantity: number;
+  reportedDamagedQuantity: number;
+  reportedLostQuantity: number;
+  verifiedRemainingQuantity?: number | null;
+  verifiedDamagedQuantity?: number | null;
+  verifiedLostQuantity?: number | null;
+  note?: string | null;
+}
+
+export interface TaskMaterialReportDto {
+  id: string;
+  taskId: string;
+  taskName: string;
+  taskType?: string | null;
+  workAreaId: string;
+  reportedBy: string;
+  verifiedBy?: string | null;
+  /** BE trả `SUBMITTED` | `VERIFIED` | `REVISION_REQUIRED`. */
+  status: string;
+  note?: string | null;
+  revisionReason?: string | null;
+  reportedAt: string;
+  verifiedAt?: string | null;
+  items: TaskMaterialReportItemDto[];
+  version: number;
+}
+
+/** Vật tư đã cấp cho một việc — dùng để dựng form báo cáo vật tư dư/hỏng/mất. */
+export async function taskAllocationsReal(taskId: string): Promise<AllocationDto[]> {
+  return http<AllocationDto[]>(`/material-allocations?taskId=${taskId}&size=100`);
+}
+
+/** Báo cáo vật tư của một việc (mới nhất trước) — `GET /tasks/{taskId}/material-reports`. */
+export async function taskMaterialReportsReal(taskId: string): Promise<TaskMaterialReportDto[]> {
+  return http<TaskMaterialReportDto[]>(`/tasks/${taskId}/material-reports`);
+}
+
+export interface SubmitMaterialReportLine {
+  materialAllocationItemId: string;
+  remainingQuantity: number;
+  damagedQuantity: number;
+  lostQuantity: number;
+  note?: string | null;
+}
+
+/**
+ * Nộp báo cáo vật tư — `POST /tasks/{taskId}/material-reports`.
+ * TNV của việc (hoặc trưởng khu giữ vật tư dư) nộp sau khi việc hoàn thành.
+ */
+export async function submitMaterialReportReal(
+  taskId: string,
+  items: SubmitMaterialReportLine[],
+  note?: string | null,
+): Promise<TaskMaterialReportDto> {
+  return http<TaskMaterialReportDto>(`/tasks/${taskId}/material-reports`, {
+    method: 'POST',
+    body: { items, note: note ?? null },
+  });
+}
+
 /**
  * Danh mục vật tư dùng để hiển thị tên/đơn vị trong chi tiết nhiệm vụ.
  * Các trường số lượng của `Material` thuộc API "vật tư theo khu" (BE chưa trả ở

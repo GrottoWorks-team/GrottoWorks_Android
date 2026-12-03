@@ -10,7 +10,15 @@
 //     (03/12/2026: đọc đơn đăng ký đã có BE `GET /users/me/applications` — không còn cache thiết bị.)
 //   - Mô hình 3D của khu vực → scene mock riêng ở màn `TaskModelScreen`.
 import { ApiError } from './client';
-import type { DesignAssetSummaryDto, EmergencyPurchaseReceiptDto, TaskApplicationDto, TaskStartEligibilityDto } from './real';
+import type {
+  AllocationDto,
+  DesignAssetSummaryDto,
+  EmergencyPurchaseReceiptDto,
+  SubmitMaterialReportLine,
+  TaskApplicationDto,
+  TaskMaterialReportDto,
+  TaskStartEligibilityDto,
+} from './real';
 import type { DesignSceneDto } from '../features/volunteer/designScene';
 import {
   activeSeasonReal,
@@ -55,8 +63,11 @@ import {
   respondAssignmentReal,
   skillsReal,
   submitTaskReviewReal,
+  submitMaterialReportReal,
   supportRequestsReal,
+  taskAllocationsReal,
   taskDetailReal,
+  taskMaterialReportsReal,
   taskProgressReal,
   taskStartEligibilityReal,
   updateNotificationPreferencesReal,
@@ -202,6 +213,33 @@ export async function listMyTasks(_volunteerId: string): Promise<Task[]> {
 /** Chi tiết nhiệm vụ: `GET /api/v1/tasks/{id}`. */
 export async function getTask(id: string): Promise<Task> {
   return taskDetailReal(id);
+}
+
+// ── Báo cáo vật tư sau khi làm xong (03/12/2026) ────────────────────────────
+export type {
+  AllocationDto,
+  AllocationItemDto,
+  SubmitMaterialReportLine,
+  TaskMaterialReportDto,
+  TaskMaterialReportItemDto,
+} from './real';
+/** Vật tư đã cấp cho việc — `GET /material-allocations?taskId=…`. */
+export async function listTaskAllocations(taskId: string): Promise<AllocationDto[]> {
+  return taskAllocationsReal(taskId);
+}
+
+/** Báo cáo vật tư đã nộp của việc — `GET /tasks/{taskId}/material-reports`. */
+export async function listTaskMaterialReports(taskId: string): Promise<TaskMaterialReportDto[]> {
+  return taskMaterialReportsReal(taskId);
+}
+
+/** Nộp báo cáo vật tư — `POST /tasks/{taskId}/material-reports`. */
+export async function submitMaterialReport(
+  taskId: string,
+  items: SubmitMaterialReportLine[],
+  note?: string | null,
+): Promise<TaskMaterialReportDto> {
+  return submitMaterialReportReal(taskId, items, note);
 }
 
 // ── Đăng ký tình nguyện ─────────────────────────────────────────────────────
