@@ -44,10 +44,27 @@ export interface DesignSceneDto {
   updatedAt: string;
 }
 
-/** Bảng màu ổn định theo `assetId` để cùng một loại hạng mục luôn cùng màu. */
+/** Bảng màu ổn định theo `assetId` để cùng một loại hạng mục luôn cùng màu (dự phòng). */
 const PALETTE = ['#8A6A4F', '#B08968', '#7E8B76', '#A65A44', '#5F6F63', '#C48B5E'];
 
+/**
+ * Màu gốc của các mẫu primitive trong trình dựng web
+ * (`GrottoWorks_FE/src/features/builder/assets.ts` → `primitive.color`).
+ * 03/12/2026: TNV phải thấy đúng màu trưởng khu đã dựng, không phải màu hash riêng của app.
+ */
+const PRIMITIVE_COLORS: Record<string, string> = {
+  'demo-block': '#8d99ae',
+  'demo-pillar': '#b08968',
+  'demo-beam': '#6c757d',
+  'demo-roof': '#c1121f',
+  'demo-plank': '#a47148',
+  'demo-lamp': '#ffd166',
+};
+
 function colorFor(assetId: string): string {
+  // Mẫu demo: dùng đúng màu bên builder. Mẫu .glb thật: tạm dùng bảng màu ổn định
+  // (màu vật liệu nằm trong file model, app không tải .glb).
+  if (PRIMITIVE_COLORS[assetId]) return PRIMITIVE_COLORS[assetId];
   let hash = 0;
   for (let i = 0; i < assetId.length; i += 1) hash = (hash * 31 + assetId.charCodeAt(i)) % 360;
   return PALETTE[hash % PALETTE.length];
