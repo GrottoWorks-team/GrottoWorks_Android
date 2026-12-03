@@ -6,11 +6,11 @@
 // không còn `withFallback`, `loadDb`, `logActivity`.
 //
 // Phần BE **chưa có** được xử lý minh bạch (không giả lập thành công):
-//   - Liệt kê/huỷ đơn đăng ký của chính TNV → cache cục bộ `applicationsCache`
-//     (chỉ nhớ đơn đã gửi từ máy này) + huỷ đơn ném lỗi BE_UNSUPPORTED_*.
+//   - Huỷ đơn đăng ký của chính TNV → ném lỗi BE_UNSUPPORTED_CANCEL_APPLICATION.
+//     (03/12/2026: đọc đơn đăng ký đã có BE `GET /users/me/applications` — không còn cache thiết bị.)
 //   - Mô hình 3D của khu vực → scene mock riêng ở màn `TaskModelScreen`.
 import { ApiError } from './client';
-import type { EmergencyPurchaseReceiptDto, TaskStartEligibilityDto } from './real';
+import type { EmergencyPurchaseReceiptDto, TaskApplicationDto, TaskStartEligibilityDto } from './real';
 import type { DesignSceneDto } from '../features/volunteer/designScene';
 import {
   activeSeasonReal,
@@ -29,6 +29,7 @@ import {
   registerDeviceTokenReal,
   revokeDeviceTokenReal,
   materialsReal,
+  myApplicationsReal,
   myAttendanceReal,
   myAttendanceRequestsReal,
   myContributionsReal,
@@ -58,7 +59,6 @@ import {
   updateProfileReal,
   uploadFileToStorage,
 } from './real';
-import { listApplications, upsertApplication } from './applicationsCache';
 import { enqueueOutbox, setOutboxSender, type OutboxItem } from '../lib/outbox';
 import type {
   AttendanceRequestItem,
@@ -207,18 +207,32 @@ export async function listOpenTasks(_volunteerId: string, communityId?: string):
   return openTasksReal(communityId);
 }
 
+/** `TaskApplicationDto` của BE → `VolunteerReg` của app. */
+function toVolunteerReg(dto: TaskApplicationDto): VolunteerReg {
+  const status = (dto.status ?? '').toUpperCase();
+  return {
+    id: dto.id,
+    taskId: dto.taskId,
+    volunteerId: dto.volunteerId,
+    status: status === 'APPROVED' ? 'APPROVED' : status === 'PENDING' ? 'PENDING' : 'REJECTED',
+    at: dto.requestedAt ?? dto.reviewedAt ?? new Date().toISOString(),
+    ...(dto.note ? { note: dto.note } : {}),
+    ...(dto.reason ? { rejectReason: dto.reason } : {}),
+  };
+}
+
 /**
- * Đơn đã gửi từ MÁY NÀY. BE chưa có endpoint liệt kê đơn của TNV nên chỉ đọc
- * cache cục bộ (`applicationsCache`), không bịa dữ liệu.
+ * 03/12/2026: đơn đăng ký của chính TNV — `GET /api/v1/users/me/applications`.
+ * Bỏ cache cục bộ (`applicationsCache`): cache dùng chung theo thiết bị khiến tài khoản đăng
+ * nhập sau thấy "đang đăng ký" dù chưa hề bấm.
  */
 export async function listMyRegs(_volunteerId: string): Promise<VolunteerReg[]> {
-  return listApplications();
+  return (await myApplicationsReal()).map(toVolunteerReg);
 }
 
 /** Đơn của TNV cho 1 task — `null` khi chưa gửi (React Query không nhận undefined). */
-export async function getMyReg(taskId: string, _volunteerId: string): Promise<VolunteerReg | null> {
-  const rows = await listApplications();
-  return rows.find((r) => r.taskId === taskId) ?? null;
+export async function getMyReg(taskId: string, volunteerId: string): Promise<VolunteerReg | null> {
+  return (await listMyRegs(volunteerId)).find((r) => r.taskId === taskId) ?? null;
 }
 
 /** Mã lỗi nghiệp vụ BE trả trong `{ code }` của ProblemDetails. */
@@ -230,17 +244,15 @@ function problemCode(err: unknown): string | undefined {
 
 /**
  * Gửi đơn đăng ký: `POST /api/v1/tasks/{taskId}/applications`.
- * Lưu bản ghi BE trả về vào cache cục bộ để màn chi tiết hiện đúng trạng thái
- * (BE chưa có API đọc lại đơn của TNV).
+ * 03/12/2026: trạng thái được đọc lại từ BE (`GET /users/me/applications`) — không ghi cache thiết bị nữa.
  */
 export async function registerForTask(
   taskId: string,
-  volunteerId: string,
+  _volunteerId: string,
   note?: string,
 ): Promise<VolunteerReg> {
   try {
     const reg = await applyForTaskReal(taskId, note);
-    await upsertApplication({ ...reg, volunteerId });
     return reg;
   } catch (err) {
     // Dịch mã lỗi BE sang thông báo nghiệp vụ cho TNV.

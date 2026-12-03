@@ -502,6 +502,15 @@ export async function myAssignmentsReal(): Promise<AssignmentDto[]> {
   return await http<AssignmentDto[]>('/users/me/assignments');
 }
 
+/**
+ * GET /api/v1/users/me/applications (03/12/2026) — đơn đăng ký của chính TNV, đọc từ BE.
+ * Trước đây app giữ đơn trong cache cục bộ của thiết bị nên tài khoản đăng nhập sau (cùng máy)
+ * vẫn thấy "đang đăng ký" dù chưa hề bấm.
+ */
+export async function myApplicationsReal(): Promise<TaskApplicationDto[]> {
+  return await http<TaskApplicationDto[]>('/users/me/applications');
+}
+
 /** GET /api/v1/users/me/tasks — nhiệm vụ BE đã gắn cho TNV đang đăng nhập. */
 export async function myTasksReal(): Promise<Task[]> {
   const [dtos, mine] = await Promise.all([
