@@ -33,7 +33,7 @@ import type {
   VolunteerReg,
   WorkArea,
 } from '../types';
-import { http, saveTokens, ApiError } from './client';
+import { http, saveTokens, ApiError, API_BASE, loadTokens } from './client';
 import type { TokenPair } from './client';
 import { Platform } from 'react-native';
 import { File } from 'expo-file-system';
@@ -1223,9 +1223,10 @@ export async function designSceneReal(areaId: string): Promise<DesignSceneDto | 
   return dto ?? null;
 }
 
-/** `DesignAssetDto` của `GET /design-assets` — dùng kích thước thật để vẽ khối hộp ở app TNV. */
+/** `DesignAssetDto` của `GET /design-assets` — dùng kích thước thật + file `.glb` để vẽ/ tải model ở app TNV. */
 export interface DesignAssetSummaryDto {
   code: string;
+  glbFileId: string;
   realWidthM: number;
   realHeightM: number;
   realDepthM: number;
@@ -1237,6 +1238,65 @@ export interface DesignAssetSummaryDto {
  */
 export async function designAssetsReal(): Promise<DesignAssetSummaryDto[]> {
   return await http<DesignAssetSummaryDto[]>('/design-assets');
+}
+
+/** `GET /api/v1/files/{fileId}/download-url` — URL presigned (tải/xem tệp, hạn ngắn). */
+export async function fileDownloadUrlReal(fileId: string): Promise<string | null> {
+  const dto = await http<{ downloadUrl?: string }>(`/files/${fileId}/download-url`);
+  return dto?.downloadUrl ?? null;
+}
+
+/** Giới hạn dung lượng model nạp vào WebView (base64 phình thêm ~33%). */
+const MODEL_DATA_URL_MAX_BYTES = 12 * 1024 * 1024;
+
+/** Base64 thuần JS — chạy được cả native lẫn web (không phụ thuộc `btoa`/`Buffer`). */
+function base64FromBytes(bytes: Uint8Array): string {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const chunks: string[] = [];
+  let chunk = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i];
+    const hasB1 = i + 1 < bytes.length;
+    const hasB2 = i + 2 < bytes.length;
+    const b1 = hasB1 ? bytes[i + 1] : 0;
+    const b2 = hasB2 ? bytes[i + 2] : 0;
+    chunk +=
+      alphabet[b0 >> 2] +
+      alphabet[((b0 & 3) << 4) | (b1 >> 4)] +
+      (hasB1 ? alphabet[((b1 & 15) << 2) | (b2 >> 6)] : '=') +
+      (hasB2 ? alphabet[b2 & 63] : '=');
+    if (chunk.length >= 8192) {
+      chunks.push(chunk);
+      chunk = '';
+    }
+  }
+  if (chunk) chunks.push(chunk);
+  return chunks.join('');
+}
+
+/**
+ * 03/12/2026: tải model `.glb` qua gateway (`GET /api/v1/files/{id}/content`) rồi nhúng dạng
+ * `data:model/gltf-binary;base64,…` cho WebView.
+ *
+ * Vì sao không để WebView tự tải presigned URL: WebView chạy ở origin `null` nên áp CORS, còn bucket
+ * R2/MinIO chỉ trả `Access-Control-Allow-Origin` khi được cấu hình CORS → model bị chặn và app phải
+ * rơi về khối hộp demo. Tải ở phía React Native (không bị CORS) rồi nhúng là cách chạy thật.
+ * Quá lớn / lỗi mạng / mất quyền → `null` (màn hình rơi về khối hộp kèm ghi chú).
+ */
+export async function fileContentDataUrlReal(fileId: string): Promise<string | null> {
+  let buffer: ArrayBuffer;
+  try {
+    const tokens = await loadTokens();
+    const res = await expoFetch(`${API_BASE}/files/${fileId}/content`, {
+      headers: tokens?.accessToken ? { Authorization: `Bearer ${tokens.accessToken}` } : {},
+    });
+    if (!res.ok) return null;
+    buffer = await res.arrayBuffer();
+  } catch {
+    return null;
+  }
+  if (!buffer.byteLength || buffer.byteLength > MODEL_DATA_URL_MAX_BYTES) return null;
+  return `data:model/gltf-binary;base64,${base64FromBytes(new Uint8Array(buffer))}`;
 }
 
 /**

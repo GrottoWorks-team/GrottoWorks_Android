@@ -22,7 +22,9 @@ import {
   contributionNeedsReal,
   currentUser,
   designAssetsReal,
+  fileContentDataUrlReal,
   designSceneReal,
+  fileDownloadUrlReal,
   listAreasReal,
   loginReal,
   markAllNotificationsReadReal,
@@ -369,6 +371,18 @@ export async function getDesignScene(areaId: string): Promise<DesignSceneDto | n
  */
 export async function getDesignAssets(): Promise<DesignAssetSummaryDto[]> {
   return await designAssetsReal();
+}
+
+/** `GET /api/v1/files/{fileId}/download-url` — URL presigned của file (model `.glb`, ảnh…). */
+export async function getFileDownloadUrl(fileId: string): Promise<string | null> {
+  return await fileDownloadUrlReal(fileId);
+}
+
+/**
+ * 03/12/2026: nội dung model `.glb` dạng `data:` URL (tải qua gateway) — WebView không cần CORS bucket.
+ */
+export async function getFileContentDataUrl(fileId: string): Promise<string | null> {
+  return await fileContentDataUrlReal(fileId);
 }
 
 // ── Giờ đóng góp ─────────────────────────────────────────────────────────────

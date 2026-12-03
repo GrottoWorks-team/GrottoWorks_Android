@@ -6,7 +6,7 @@
 // khu đã lưu trên server. Khu vực chưa có bản thiết kế → trạng thái rỗng, KHÔNG
 // hiển thị dữ liệu giả.
 // Renderer: WebView + canvas 2D phối cảnh (`sceneHtml.ts`) — kéo để xoay.
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useTranslation } from 'react-i18next';
@@ -18,8 +18,9 @@ import { AppText } from '../../components/AppText';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
-import { getDesignAssets, getDesignScene } from '../../api';
-import { focusOnTask, toRenderableScene, type AssetSizeLookup } from './designScene';
+import { getDesignAssets, getDesignScene, getFileContentDataUrl } from '../../api';
+import { focusOnTask, layerIdsForTask, toRenderableScene, type AssetSizeLookup, type DesignSceneDto } from './designScene';
+import { buildModelHtml, type ModelItemPayload } from './modelSceneHtml';
 import type { MockScene } from './mockScene';
 import { buildSceneHtml } from './sceneHtml';
 import { colors, radius, spacing } from '../../theme/tokens';
@@ -27,8 +28,48 @@ import type { TasksStackParamList } from '../../navigation/types';
 
 type ModelRoute = RouteProp<TasksStackParamList, 'TaskModel'>;
 
+/** `number[]` của DTO → bộ ba số an toàn. */
+const vec3 = (value?: number[] | null): [number, number, number] => [
+  Number(value?.[0] ?? 0),
+  Number(value?.[1] ?? 0),
+  Number(value?.[2] ?? 0),
+];
+
 /** Chỉ cần đúng phần API dùng tới — tránh phụ thuộc kiểu generic của WebView. */
 type WebViewHandle = { injectJavaScript: (code: string) => void };
+
+/**
+ * Dựng danh sách hạng mục cho renderer model thật. Chỉ trả về dữ liệu khi MỌI hạng mục của
+ * (các) lớp gắn nhiệm vụ đều có mẫu `.glb` + nội dung tải được — thiểu một cái là trả `[]`
+ * để màn hình rơi về renderer khối hộp (không trộn model thật với hộp demo).
+ */
+function buildModelItems(input: {
+  dto: DesignSceneDto | null | undefined;
+  urls: Map<string, string> | undefined;
+  assetMeta: Map<string, { base: [number, number, number]; glbFileId: string }>;
+  scene: MockScene | null;
+  taskId: string;
+}): ModelItemPayload[] {
+  const { dto, urls, assetMeta, scene, taskId } = input;
+  if (!dto || !urls || urls.size === 0 || !scene) return [];
+  const layerIds = new Set(layerIdsForTask(scene, taskId));
+  const items = (dto.scene?.items ?? []).filter((item) => layerIds.has(item.layerId));
+  if (items.length === 0) return [];
+  const payload: ModelItemPayload[] = [];
+  for (const item of items) {
+    const url = urls.get(item.assetId);
+    const meta = assetMeta.get(item.assetId);
+    if (!url || !meta) return [];
+    payload.push({
+      url,
+      base: meta.base,
+      position: vec3(item.position),
+      rotation: vec3(item.rotation),
+      scale: vec3(item.scale),
+    });
+  }
+  return payload;
+}
 
 export function TaskModelScreen() {
   const { t } = useTranslation();
@@ -51,13 +92,37 @@ export function TaskModelScreen() {
     queryFn: getDesignAssets,
     staleTime: 60_000,
   });
-  const assetSize = useMemo<AssetSizeLookup>(() => {
-    const dims = new Map<string, [number, number, number]>();
+  const assetMeta = useMemo(() => {
+    const map = new Map<string, { base: [number, number, number]; glbFileId: string }>();
     for (const asset of assetsQuery.data ?? []) {
-      dims.set(asset.code, [asset.realWidthM, asset.realHeightM, asset.realDepthM]);
+      map.set(asset.code, {
+        base: [asset.realWidthM, asset.realHeightM, asset.realDepthM],
+        glbFileId: asset.glbFileId,
+      });
     }
-    return (assetId: string) => dims.get(assetId);
+    return map;
   }, [assetsQuery.data]);
+  const assetSize = useMemo<AssetSizeLookup>(
+    () => (assetId: string) => assetMeta.get(assetId)?.base,
+    [assetMeta],
+  );
+  // 03/12/2026: nội dung `.glb` dạng `data:` URL — tải qua gateway rồi nhúng vào WebView.
+  // (WebView ở origin `null` nên không tự tải được presigned URL của bucket R2 chưa bật CORS.)
+  const assetDataUrlQuery = useQuery({
+    queryKey: ['design-asset-data-urls', [...assetMeta.keys()].sort().join(',')],
+    enabled: assetMeta.size > 0,
+    staleTime: 10 * 60_000,
+    queryFn: async () => {
+      const urls = new Map<string, string>();
+      await Promise.all(
+        [...assetMeta.entries()].map(async ([code, meta]) => {
+          const url = await getFileContentDataUrl(meta.glbFileId).catch(() => null);
+          if (url) urls.set(code, url);
+        }),
+      );
+      return urls;
+    },
+  });
   const scene = useMemo<MockScene | null>(
     () =>
       sceneQuery.data ? toRenderableScene(params.areaId, sceneQuery.data, assetSize) : null,
@@ -70,7 +135,25 @@ export function TaskModelScreen() {
     [scene, params.taskId],
   );
 
-  const html = useMemo(() => (focusScene ? buildSceneHtml(focusScene) : ''), [focusScene]);
+  // Model thật: chỉ dùng khi MỌI hạng mục của lớp đều trỏ tới mẫu .glb đã phát hành + tải được nội dung.
+  const modelItems = buildModelItems({
+    dto: sceneQuery.data,
+    urls: assetDataUrlQuery.data,
+    assetMeta,
+    scene,
+    taskId: params.taskId,
+  });
+
+  // Model lỗi (mất mạng, WebGL…) → tự chuyển về renderer khối hộp. Trạng thái gắn với cặp
+  // (khu vực, nhiệm vụ) nên đổi nhiệm vụ là tự reset, không cần effect.
+  const modelKey = `${params.areaId}:${params.taskId}`;
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const modelFailed = failedKey === modelKey;
+
+  const modelHtml = modelItems.length > 0 ? buildModelHtml(modelItems) : '';
+  const boxHtml = useMemo(() => (focusScene ? buildSceneHtml(focusScene) : ''), [focusScene]);
+  const useModel = modelHtml !== '' && !modelFailed;
+  const html = useModel ? modelHtml : boxHtml;
 
   return (
     <Screen>
@@ -99,6 +182,15 @@ export function TaskModelScreen() {
                 originWhitelist={['*']}
                 javaScriptEnabled
                 scrollEnabled={false}
+                mixedContentMode="always"
+                onMessage={(event) => {
+                  try {
+                    const message = JSON.parse(event.nativeEvent.data) as { type?: string };
+                    if (message.type === 'fallback') setFailedKey(modelKey);
+                  } catch {
+                    // Bỏ qua message không phải JSON của renderer.
+                  }
+                }}
                 style={styles.webview}
               />
             </View>
@@ -130,7 +222,7 @@ export function TaskModelScreen() {
         )}
 
         <AppText variant="sub" style={styles.note}>
-          {t('tasks.model3dDemoNote')}
+          {t(useModel ? 'tasks.model3dRealNote' : 'tasks.model3dDemoNote')}
         </AppText>
       </ScrollView>
     </Screen>
