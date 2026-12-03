@@ -1,5 +1,5 @@
-// Cam kết quyên góp (pledge): vật tư theo nhu cầu còn thiếu của mùa, hoặc tiền.
-// BE: POST /material-pledges | POST /monetary-pledges (role VOLUNTEER).
+// Cam kết quyên góp (pledge): vật tư theo ĐỢT KÊU GỌI ĐÃ PHÁT HÀNH của MO, hoặc tiền.
+// BE: POST /material-pledges (bắt buộc supportRequestId) | POST /monetary-pledges (role VOLUNTEER).
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -13,7 +13,13 @@ import { EmptyState } from '../../../components/EmptyState';
 import { useToast } from '../../../components/Toast';
 import { useAuth } from '../../../auth/AuthContext';
 import { ApiError } from '../../../api';
-import { useContributionNeeds, usePledgeMaterial, usePledgeMoney } from '../../../api/hooks';
+import {
+  useAreas,
+  useMaterialAppeals,
+  usePledgeMaterial,
+  usePledgeMoney,
+  useTaskMaterials,
+} from '../../../api/hooks';
 import { colors, radius, spacing } from '../../../theme/tokens';
 
 type Mode = 'material' | 'money';
@@ -26,28 +32,38 @@ export function PledgeScreen() {
   const volunteerId = user?.id ?? '';
 
   const [mode, setMode] = useState<Mode>('material');
-  const [selectedNeedId, setSelectedNeedId] = useState<string | null>(null);
+  const [appealId, setAppealId] = useState<string | null>(null);
+  const [materialId, setMaterialId] = useState<string | null>(null);
   const [quantity, setQuantity] = useState('');
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const { data: needs = [], isPending } = useContributionNeeds();
+  const { data: appeals = [], isPending } = useMaterialAppeals();
+  const { data: areas = [] } = useAreas();
+  const { data: materials = [] } = useTaskMaterials();
   const pledgeMaterial = usePledgeMaterial(volunteerId);
   const pledgeMoney = usePledgeMoney(volunteerId);
 
-  const need = needs.find((n) => n.materialId === selectedNeedId);
+  const appeal = appeals.find((a) => a.id === appealId);
+  const line = appeal?.materials.find((m) => m.materialId === materialId);
+  const materialName = (id: string) => materials.find((m) => m.id === id)?.name ?? id;
+  const materialUnit = (id: string) => materials.find((m) => m.id === id)?.unit ?? '';
+  const areaName = (id: string) => areas.find((a) => a.id === id)?.name ?? '';
 
   const submit = async () => {
     setError(null);
     try {
       if (mode === 'material') {
-        if (!need) return setError(t('pledge.pickNeed'));
+        if (!appeal) return setError(t('pledge.pickAppeal'));
+        if (!line) return setError(t('pledge.pickMaterial'));
         const qty = Number(quantity.replace(',', '.'));
         if (!Number.isFinite(qty) || qty <= 0) return setError(t('pledge.qtyInvalid'));
+        if (qty > line.requiredQuantity) return setError(t('pledge.qtyExceedsAppeal'));
         await pledgeMaterial.mutateAsync({
-          workAreaId: need.workAreaId,
-          items: [{ materialId: need.materialId, pledgedQuantity: qty }],
+          workAreaId: appeal.workAreaId,
+          supportRequestId: appeal.id,
+          items: [{ materialId: line.materialId, pledgedQuantity: qty }],
           ...(note.trim() ? { note: note.trim() } : {}),
         });
       } else {
@@ -61,12 +77,14 @@ export function PledgeScreen() {
       toast(t('pledge.success'));
       navigation.goBack();
     } catch (err) {
-      // 404 = gateway chưa mở route pledge (BE phải bổ sung YARP route).
-      setError(
-        err instanceof ApiError && err.status === 404
-          ? t('pledge.endpointUnavailable')
-          : t('common.error'),
-      );
+      if (err instanceof ApiError && err.status === 404) {
+        return setError(t('pledge.endpointUnavailable'));
+      }
+      // BE trả mã nghiệp vụ (PLEDGE_APPEAL_*) đã được dịch ở client — hiển thị nguyên văn cho TNV.
+      if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+        return setError(err.message);
+      }
+      setError(t('common.error'));
     }
   };
 
@@ -92,35 +110,64 @@ export function PledgeScreen() {
 
         {mode === 'material' ? (
           <Card style={styles.card}>
-            <AppText variant="label">{t('pledge.needTitle')}</AppText>
-            <AppText variant="sub">{t('pledge.needHint')}</AppText>
+            <AppText variant="label">{t('pledge.appealTitle')}</AppText>
+            <AppText variant="sub">{t('pledge.appealHint')}</AppText>
             {isPending ? (
               <AppText variant="sub">{t('common.loading')}</AppText>
-            ) : needs.length === 0 ? (
-              <EmptyState text={t('pledge.noNeeds')} />
+            ) : appeals.length === 0 ? (
+              <EmptyState text={t('pledge.noAppeals')} />
             ) : (
-              needs.map((n) => {
-                const on = n.materialId === selectedNeedId;
+              appeals.map((a) => {
+                const on = a.id === appealId;
                 return (
                   <Pressable
-                    key={`${n.workAreaId}-${n.materialId}`}
+                    key={a.id}
                     onPress={() => {
-                      setSelectedNeedId(n.materialId);
-                      setQuantity(String(n.remainingNeed));
+                      setAppealId(a.id);
+                      setMaterialId(null);
+                      setQuantity('');
                       setError(null);
                     }}
                     style={[styles.needRow, on ? styles.needRowOn : null]}
                   >
                     <AppText variant="h2">
-                      {n.materialName} · {n.workAreaName}
+                      {a.description || t('pledge.appealFallback')} · {areaName(a.workAreaId)}
                     </AppText>
                     <AppText variant="sub">
-                      {t('pledge.needRemaining', { qty: n.remainingNeed, unit: n.unit })}
+                      {t('pledge.appealLines', { count: a.materials.length })}
                     </AppText>
                   </Pressable>
                 );
               })
             )}
+
+            {appeal ? (
+              <>
+                <AppText variant="label">{t('pledge.materialLabel')}</AppText>
+                {appeal.materials.map((m) => {
+                  const on = m.materialId === materialId;
+                  return (
+                    <Pressable
+                      key={m.materialId}
+                      onPress={() => {
+                        setMaterialId(m.materialId);
+                        setQuantity(String(m.requiredQuantity));
+                        setError(null);
+                      }}
+                      style={[styles.needRow, on ? styles.needRowOn : null]}
+                    >
+                      <AppText variant="h2">{materialName(m.materialId)}</AppText>
+                      <AppText variant="sub">
+                        {t('pledge.appealNeed', {
+                          qty: m.requiredQuantity,
+                          unit: materialUnit(m.materialId),
+                        })}
+                      </AppText>
+                    </Pressable>
+                  );
+                })}
+              </>
+            ) : null}
 
             <AppText variant="label">{t('pledge.qty')}</AppText>
             <TextInput
@@ -131,9 +178,12 @@ export function PledgeScreen() {
               placeholderTextColor={colors.faint}
               style={styles.input}
             />
-            {need ? (
+            {line && appeal ? (
               <AppText variant="sub">
-                {t('pledge.unitOf', { unit: need.unit, area: need.workAreaName })}
+                {t('pledge.unitOf', {
+                  unit: materialUnit(line.materialId),
+                  area: areaName(appeal.workAreaId),
+                })}
               </AppText>
             ) : null}
           </Card>

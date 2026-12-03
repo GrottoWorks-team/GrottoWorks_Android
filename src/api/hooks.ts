@@ -33,6 +33,7 @@ import {
   offerLoanItem,
   pledgeMaterial,
   pledgeMoney,
+  listMaterialAppeals,
   registerForTask,
   requestCorrection,
   respondAssignment,
@@ -63,6 +64,7 @@ export const keys = {
   recognition: (volunteerId: string) => ['recognition', volunteerId] as const,
   contributions: (volunteerId: string) => ['contributions', volunteerId] as const,
   contributionNeeds: ['contributionNeeds'] as const,
+  materialAppeals: ['materialAppeals'] as const,
   communities: ['communities'] as const,
 };
 
@@ -435,18 +437,25 @@ export function useOutboxItems(): OutboxItem[] {
 // ── Quyên góp / cho mượn ────────────────────────────────────────────────────
 export interface PledgeMaterialArgs {
   workAreaId: string;
+  /** Đợt kêu gọi vật tư đã phát hành của MO — BE bắt buộc (luật 03/12/2026). */
+  supportRequestId: string;
   items: PledgeMaterialInput[];
   note?: string;
 }
 
+/** Đợt kêu gọi vật tư đã phát hành để TNV chọn khi cam kết. */
+export const useMaterialAppeals = () =>
+  useQuery({ queryKey: keys.materialAppeals, queryFn: listMaterialAppeals });
+
 export function usePledgeMaterial(volunteerId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ workAreaId, items, note }: PledgeMaterialArgs) =>
-      pledgeMaterial(workAreaId, items, note),
+    mutationFn: ({ workAreaId, supportRequestId, items, note }: PledgeMaterialArgs) =>
+      pledgeMaterial(workAreaId, supportRequestId, items, note),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.contributions(volunteerId) });
       void qc.invalidateQueries({ queryKey: keys.contributionNeeds });
+      void qc.invalidateQueries({ queryKey: keys.materialAppeals });
       void qc.invalidateQueries({ queryKey: keys.recognition(volunteerId) });
     },
   });

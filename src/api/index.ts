@@ -55,6 +55,7 @@ import {
   respondAssignmentReal,
   skillsReal,
   submitTaskReviewReal,
+  supportRequestsReal,
   taskDetailReal,
   taskProgressReal,
   taskStartEligibilityReal,
@@ -554,19 +555,48 @@ export async function listContributionNeeds(): Promise<ContributionNeed[]> {
   return season ? contributionNeedsReal(season.id) : [];
 }
 
+/** Một đợt kêu gọi quyên góp vật tư đã phát hành (BE `support-requests` type MATERIAL_DONATION). */
+export interface MaterialAppeal {
+  id: string;
+  workAreaId: string;
+  description?: string | null;
+  materials: { materialId: string; requiredQuantity: number }[];
+}
+
+/**
+ * Đợt kêu gọi vật tư ĐÃ PHÁT HÀNH của giáo xứ (03/12/2026): TNV chỉ được cam kết vật tư theo các đợt này,
+ * không còn tự chọn "vật tư còn thiếu" — luật BE `PLEDGE_APPEAL_*`.
+ */
+export async function listMaterialAppeals(): Promise<MaterialAppeal[]> {
+  const rows = await supportRequestsReal();
+  return rows
+    .filter((row) => (row.supportType ?? '').toUpperCase() === 'MATERIAL_DONATION')
+    .filter((row) => ['PUBLISHED', 'PARTIALLY_FULFILLED'].includes((row.status ?? '').toUpperCase()))
+    .map((row) => ({
+      id: row.id,
+      workAreaId: row.workAreaId,
+      description: row.description ?? null,
+      materials: (row.materials ?? [])
+        .filter((line) => line.requiredQuantity > 0)
+        .map((line) => ({ materialId: line.materialId, requiredQuantity: line.requiredQuantity })),
+    }))
+    .filter((appeal) => appeal.materials.length > 0);
+}
+
 export interface PledgeMaterialInput {
   materialId: string;
   pledgedQuantity: number;
   note?: string;
 }
 
-/** Cam kết quyên góp vật tư: `POST /donations/material-pledges`. */
+/** Cam kết quyên góp vật tư: `POST /donations/material-pledges` (bắt buộc `supportRequestId`). */
 export async function pledgeMaterial(
   workAreaId: string,
+  supportRequestId: string,
   items: PledgeMaterialInput[],
   note?: string,
 ): Promise<MyContribution> {
-  return pledgeMaterialReal(workAreaId, items, note);
+  return pledgeMaterialReal(workAreaId, supportRequestId, items, note);
 }
 
 /** Cam kết quyên góp tiền: `POST /donations/monetary-pledges`. */

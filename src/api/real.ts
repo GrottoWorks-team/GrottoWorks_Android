@@ -564,13 +564,15 @@ export async function areaTasksReal(workAreaId: string): Promise<Task[]> {
   return dtos.map(toTask);
 }
 
-/** Yêu cầu hỗ trợ (TaskExecution `/support-requests`) — chỉ cần vị trí + task để lọc "đang tuyển". */
+/** Yêu cầu hỗ trợ (TaskExecution `/support-requests`) — đủ dữ liệu cho "đang tuyển" và đợt kêu gọi vật tư. */
 export interface SupportRequestDto {
   id: string;
   workAreaId: string;
   status: string;
   supportType?: string;
+  description?: string | null;
   positions: { id: string; name: string; taskId?: string | null }[];
+  materials?: { id: string; materialId: string; requiredQuantity: number }[];
 }
 
 /**
@@ -919,15 +921,16 @@ export async function contributionNeedsReal(seasonId: string): Promise<Contribut
     }));
 }
 
-/** POST /api/v1/donations/material-pledges — cam kết quyên góp vật tư cho 1 khu vực. */
+/** POST /api/v1/donations/material-pledges — cam kết quyên góp vật tư theo đợt kêu gọi đã phát hành. */
 export async function pledgeMaterialReal(
   workAreaId: string,
+  supportRequestId: string,
   items: { materialId: string; pledgedQuantity: number; note?: string }[],
   note?: string,
 ): Promise<MyContribution> {
   const dto = await http<DonationDto>('/donations/material-pledges', {
     method: 'POST',
-    body: { workAreaId, items, note: note ?? null },
+    body: { workAreaId, supportRequestId, items, note: note ?? null },
   });
   return toMyContribution(dto);
 }
