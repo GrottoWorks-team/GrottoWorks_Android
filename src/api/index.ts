@@ -10,9 +10,8 @@
 //     (03/12/2026: đọc đơn đăng ký đã có BE `GET /users/me/applications` — không còn cache thiết bị.)
 //   - Mô hình 3D của khu vực → scene mock riêng ở màn `TaskModelScreen`.
 import { ApiError } from './client';
-import type { EmergencyPurchaseReceiptDto, TaskApplicationDto, TaskStartEligibilityDto } from './real';
+import type { DesignAssetSummaryDto, EmergencyPurchaseReceiptDto, TaskApplicationDto, TaskStartEligibilityDto } from './real';
 import type { DesignSceneDto } from '../features/volunteer/designScene';
-import type { DesignAssetSummaryDto } from './real';
 import {
   activeSeasonReal,
   addTaskProgressReal,
