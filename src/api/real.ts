@@ -221,6 +221,16 @@ export interface AllocationDto {
   items: AllocationItemDto[];
 }
 
+/** Dòng cấp phát của một việc — `GET /api/v1/tasks/{taskId}/material-allocations` (05/12/2026). */
+export interface TaskAllocationLineDto {
+  materialAllocationItemId: string;
+  materialId: string;
+  materialCode: string;
+  materialName: string;
+  unit: string;
+  allocatedQuantity: number;
+}
+
 /** Báo cáo vật tư TNV nộp sau khi việc xong (`TaskMaterialReportDto`). */
 export interface TaskMaterialReportItemDto {
   id: string;
@@ -258,7 +268,28 @@ export interface TaskMaterialReportDto {
 
 /** Vật tư đã cấp cho một việc — dùng để dựng form báo cáo vật tư dư/hỏng/mất. */
 export async function taskAllocationsReal(taskId: string): Promise<AllocationDto[]> {
-  return http<AllocationDto[]>(`/material-allocations?taskId=${taskId}&size=100`);
+  // 05/12/2026: TNV (trưởng nhóm nhiệm vụ) KHÔNG đọc được `/material-allocations` của cả khu
+  // (BE chỉ cho PARISH/LEADER/MO). Endpoint theo task chỉ trả dòng cấp phát của chính việc đó.
+  const lines = await http<TaskAllocationLineDto[]>(`/tasks/${taskId}/material-allocations`);
+  if (lines.length === 0) return [];
+  return [
+    {
+      id: `task-${taskId}`,
+      workAreaId: '',
+      workAreaName: '',
+      taskId,
+      taskName: null,
+      allocationDate: null,
+      items: lines.map((line) => ({
+        id: line.materialAllocationItemId,
+        materialId: line.materialId,
+        materialCode: line.materialCode,
+        materialName: line.materialName,
+        unit: line.unit,
+        allocatedQuantity: line.allocatedQuantity,
+      })),
+    },
+  ];
 }
 
 /** Báo cáo vật tư của một việc (mới nhất trước) — `GET /tasks/{taskId}/material-reports`. */

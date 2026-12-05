@@ -319,7 +319,7 @@
   "pledge.notePlaceholder": "Ví dụ: giao trước 20/12",
   "pledge.submit": "Gửi cam kết",
   "pledge.success": "Đã gửi cam kết quyên góp",
-  "pledge.endpointUnavailable": "BE chưa mở endpoint quyên góp (gateway thiếu route) — vui lòng báo bộ phận kỹ thuật",
+  "pledge.endpointUnavailable": "Quyên góp tạm thời chưa dùng được — vui lòng thử lại sau.",
   "contrib.title": "Quyên góp của tôi",
   "contrib.sub": "Các cam kết vật tư và tiền đã gửi",
   "contrib.empty": "Bạn chưa có quyên góp nào",

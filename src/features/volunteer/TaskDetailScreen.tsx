@@ -626,8 +626,9 @@ export function TaskDetailScreen() {
           />
         )}
 
-        {/* Báo cáo vật tư sau khi việc xong — MO nghiệm thu mới nhập phần dư về kho. */}
-        {materialStepActive && (latestMaterialReport || canReportMaterial || allocationLines.length > 0) ? (
+        {/* Báo cáo vật tư sau khi việc xong — MO nghiệm thu mới nhập phần dư về kho. */} 
+        {materialStepActive &&
+        (latestMaterialReport || (canReportMaterial && (allocationLines.length > 0 || allowsEmptyReport))) ? (
           <Card style={styles.card}>
             <AppText variant="label">{t('tasks.materialReportTitle')}</AppText>
             {latestMaterialReport ? (
