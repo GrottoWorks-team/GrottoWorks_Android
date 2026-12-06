@@ -139,7 +139,9 @@ export function TaskListScreen() {
         />
       </View>
 
-      <SeasonPicker />
+      <View style={styles.seasonBar}>
+        <SeasonPicker />
+      </View>
 
       {/* Sub-tab: Việc của tôi | Đang tuyển */}
       <View style={styles.subTabs}>
@@ -399,6 +401,7 @@ function TaskTypeBadge({ task }: { task: Task }) {
 
 const styles = StyleSheet.create({
   header: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.xs },
+  seasonBar: { marginTop: spacing.sm, paddingHorizontal: spacing.lg },
   subTabs: {
     flexDirection: 'row',
     marginHorizontal: spacing.lg,
