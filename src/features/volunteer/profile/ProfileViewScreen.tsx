@@ -117,23 +117,27 @@ export function ProfileViewScreen() {
           )}
         </Card>
 
-        {/* Đóng góp: xem lịch sử, cam kết quyên góp, cho mượn dụng cụ */}
+        {/* 02/12/2026: đóng góp / quyên góp / cho mượn đã chuyển sang tab Đóng góp — ở đây chỉ mở nhanh. */}
         <Card style={styles.card}>
           <AppText variant="label">{t('profile.contributionActions')}</AppText>
           <Button
             label={t('contrib.title')}
             variant="outline"
-            onPress={() => navigation.navigate('MyContributions')}
+            onPress={() =>
+              navigation.getParent()?.navigate('Contributions', { screen: 'MyContributions' })
+            }
           />
           <Button
             label={t('pledge.title')}
             variant="outline"
-            onPress={() => navigation.navigate('Pledge')}
+            onPress={() => navigation.getParent()?.navigate('Contributions', { screen: 'Pledge' })}
           />
           <Button
             label={t('loan.title')}
             variant="outline"
-            onPress={() => navigation.navigate('LoanOffer')}
+            onPress={() =>
+              navigation.getParent()?.navigate('Contributions', { screen: 'LoanOffer' })
+            }
           />
         </Card>
 

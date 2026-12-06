@@ -6,15 +6,12 @@ export type RootStackParamList = {
   Main: NavigatorScreenParams<MainTabParamList> | undefined;
 };
 
-// 5 tab: Nhiệm vụ · Giờ đóng góp · Trang chủ · Thông báo · Hồ sơ.
-// Tab Nhiệm vụ chứa stack lồng → khai báo NavigatorScreenParams để điều hướng
-// tới TaskDetail/OpenDetail từ tab khác (ví dụ Trang chủ).
-// (Tab "Khu vực" đã bỏ 12/11/2026 — lọc theo khu vực nằm ngay trong sub-tab
-// "Đang tuyển" của tab Nhiệm vụ.)
+// 5 tab (02/12/2026): Trang chủ · Nhiệm vụ · Đóng góp · Thông báo · Hồ sơ.
+// Trang chủ đứng đầu vì chứa lối tắt hành động; tab Đóng góp gộp giờ công + quyên góp/cho mượn.
 export type MainTabParamList = {
-  Tasks: NavigatorScreenParams<TasksStackParamList>;
-  Timesheets: undefined;
   Home: undefined;
+  Tasks: NavigatorScreenParams<TasksStackParamList>;
+  Contributions: NavigatorScreenParams<ContributionsStackParamList>;
   Notifications: undefined;
   Profile: NavigatorScreenParams<ProfileStackParamList>;
 };
@@ -31,13 +28,18 @@ export type TasksStackParamList = {
   EmergencyPurchase: { taskId: string; taskTitle?: string };
 };
 
-// Stack lồng trong tab Hồ sơ: xem → chỉnh sửa / đóng góp / quyên góp / cho mượn.
-export type ProfileStackParamList = {
-  ProfileView: undefined;
-  ProfileEdit: undefined;
+// Stack lồng trong tab Đóng góp: giờ công (màn gốc) → đóng góp của tôi / quyên góp / cho mượn.
+export type ContributionsStackParamList = {
+  Timesheet: undefined;
   MyContributions: undefined;
   Pledge: undefined;
   LoanOffer: undefined;
+};
+
+// Stack lồng trong tab Hồ sơ: xem → chỉnh sửa / cài đặt thông báo.
+export type ProfileStackParamList = {
+  ProfileView: undefined;
+  ProfileEdit: undefined;
   NotificationSettings: undefined;
 };
 

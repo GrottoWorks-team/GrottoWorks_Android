@@ -31,9 +31,9 @@ export function NotificationsScreen() {
 
   const unread = notifications.filter((n) => !n.isRead).length;
 
-  // Mở đúng việc liên quan (BE trả referenceType/referenceId).
+  // Mở đúng việc liên quan (BE trả referenceType/referenceId; referenceType viết HOA: `TASK`).
   const openTarget = (item: NotificationItem) => {
-    if (item.referenceType === 'task' && item.referenceId) {
+    if ((item.referenceType ?? '').toUpperCase() === 'TASK' && item.referenceId) {
       navigation.navigate('Tasks', {
         screen: 'TaskDetail',
         params: { taskId: item.referenceId },

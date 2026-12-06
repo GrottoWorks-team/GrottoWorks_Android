@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { User } from '../types';
 import { login as apiLogin } from '../api';
 import { clearTokens, setUnauthorizedHandler } from '../api/client';
+import { clearOutbox } from '../lib/outbox';
 
 const SESSION_KEY = 'grotto-mobile-session-v1';
 
@@ -65,6 +66,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Xoá cả token BE → lần đăng nhập sau bắt đầu lại từ đầu.
     await clearTokens();
     await AsyncStorage.removeItem(SESSION_KEY);
+    // Hàng đợi gửi lại thuộc về người dùng vừa đăng xuất → không gửi bằng phiên mới.
+    await clearOutbox();
   }, []);
 
   const setUser = useCallback((u: User) => {

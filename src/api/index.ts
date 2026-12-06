@@ -6,27 +6,45 @@
 // không còn `withFallback`, `loadDb`, `logActivity`.
 //
 // Phần BE **chưa có** được xử lý minh bạch (không giả lập thành công):
-//   - Liệt kê/huỷ đơn đăng ký của chính TNV → cache cục bộ `applicationsCache`
-//     (chỉ nhớ đơn đã gửi từ máy này) + huỷ đơn ném lỗi BE_UNSUPPORTED_*.
+//   - Huỷ đơn đăng ký của chính TNV → ném lỗi BE_UNSUPPORTED_CANCEL_APPLICATION.
+//     (03/12/2026: đọc đơn đăng ký đã có BE `GET /users/me/applications` — không còn cache thiết bị.)
 //   - Mô hình 3D của khu vực → scene mock riêng ở màn `TaskModelScreen`.
 import { ApiError } from './client';
-import type { EmergencyPurchaseReceiptDto, TaskStartEligibilityDto } from './real';
+import type {
+  AllocationDto,
+  DesignAssetSummaryDto,
+  EmergencyPurchaseReceiptDto,
+  SubmitMaterialReportLine,
+  TaskApplicationDto,
+  TaskMaterialReportDto,
+  TaskStartEligibilityDto,
+} from './real';
+import type { DesignSceneDto } from '../features/volunteer/designScene';
 import {
   activeSeasonReal,
+  addTaskProgressReal,
   applyForTaskReal,
   areaTasksReal,
   cancelAttendanceRequestReal,
   communitiesReal,
   contributionNeedsReal,
   currentUser,
+  designAssetsReal,
+  fileContentDataUrlReal,
+  designSceneReal,
+  fileDownloadUrlReal,
   listAreasReal,
   loginReal,
   markAllNotificationsReadReal,
   markNotificationReadReal,
+  registerDeviceTokenReal,
+  revokeDeviceTokenReal,
   materialsReal,
+  myApplicationsReal,
   myAttendanceReal,
   myAttendanceRequestsReal,
   myContributionsReal,
+  newIdempotencyKey,
   recordEmergencyPurchaseReal,
   myRecognitionReal,
   myTasksReal,
@@ -45,14 +63,18 @@ import {
   respondAssignmentReal,
   skillsReal,
   submitTaskReviewReal,
+  submitMaterialReportReal,
+  supportRequestsReal,
+  taskAllocationsReal,
   taskDetailReal,
+  taskMaterialReportsReal,
   taskProgressReal,
   taskStartEligibilityReal,
   updateNotificationPreferencesReal,
   updateProfileReal,
   uploadFileToStorage,
 } from './real';
-import { listApplications, upsertApplication } from './applicationsCache';
+import { enqueueOutbox, setOutboxSender, type OutboxItem } from '../lib/outbox';
 import type {
   AttendanceRequestItem,
   AvailabilitySlot,
@@ -193,6 +215,33 @@ export async function getTask(id: string): Promise<Task> {
   return taskDetailReal(id);
 }
 
+// ── Báo cáo vật tư sau khi làm xong (03/12/2026) ────────────────────────────
+export type {
+  AllocationDto,
+  AllocationItemDto,
+  SubmitMaterialReportLine,
+  TaskMaterialReportDto,
+  TaskMaterialReportItemDto,
+} from './real';
+/** Vật tư đã cấp cho việc — `GET /material-allocations?taskId=…`. */
+export async function listTaskAllocations(taskId: string): Promise<AllocationDto[]> {
+  return taskAllocationsReal(taskId);
+}
+
+/** Báo cáo vật tư đã nộp của việc — `GET /tasks/{taskId}/material-reports`. */
+export async function listTaskMaterialReports(taskId: string): Promise<TaskMaterialReportDto[]> {
+  return taskMaterialReportsReal(taskId);
+}
+
+/** Nộp báo cáo vật tư — `POST /tasks/{taskId}/material-reports`. */
+export async function submitMaterialReport(
+  taskId: string,
+  items: SubmitMaterialReportLine[],
+  note?: string | null,
+): Promise<TaskMaterialReportDto> {
+  return submitMaterialReportReal(taskId, items, note);
+}
+
 // ── Đăng ký tình nguyện ─────────────────────────────────────────────────────
 // Task đang tuyển: BE trả `OPEN` theo từng khu vực và đã loại các task TNV có
 // phân công/đơn đăng ký (`GET /users/me/assignments`).
@@ -200,18 +249,32 @@ export async function listOpenTasks(_volunteerId: string, communityId?: string):
   return openTasksReal(communityId);
 }
 
+/** `TaskApplicationDto` của BE → `VolunteerReg` của app. */
+function toVolunteerReg(dto: TaskApplicationDto): VolunteerReg {
+  const status = (dto.status ?? '').toUpperCase();
+  return {
+    id: dto.id,
+    taskId: dto.taskId,
+    volunteerId: dto.volunteerId,
+    status: status === 'APPROVED' ? 'APPROVED' : status === 'PENDING' ? 'PENDING' : 'REJECTED',
+    at: dto.requestedAt ?? dto.reviewedAt ?? new Date().toISOString(),
+    ...(dto.note ? { note: dto.note } : {}),
+    ...(dto.reason ? { rejectReason: dto.reason } : {}),
+  };
+}
+
 /**
- * Đơn đã gửi từ MÁY NÀY. BE chưa có endpoint liệt kê đơn của TNV nên chỉ đọc
- * cache cục bộ (`applicationsCache`), không bịa dữ liệu.
+ * 03/12/2026: đơn đăng ký của chính TNV — `GET /api/v1/users/me/applications`.
+ * Bỏ cache cục bộ (`applicationsCache`): cache dùng chung theo thiết bị khiến tài khoản đăng
+ * nhập sau thấy "đang đăng ký" dù chưa hề bấm.
  */
 export async function listMyRegs(_volunteerId: string): Promise<VolunteerReg[]> {
-  return listApplications();
+  return (await myApplicationsReal()).map(toVolunteerReg);
 }
 
 /** Đơn của TNV cho 1 task — `null` khi chưa gửi (React Query không nhận undefined). */
-export async function getMyReg(taskId: string, _volunteerId: string): Promise<VolunteerReg | null> {
-  const rows = await listApplications();
-  return rows.find((r) => r.taskId === taskId) ?? null;
+export async function getMyReg(taskId: string, volunteerId: string): Promise<VolunteerReg | null> {
+  return (await listMyRegs(volunteerId)).find((r) => r.taskId === taskId) ?? null;
 }
 
 /** Mã lỗi nghiệp vụ BE trả trong `{ code }` của ProblemDetails. */
@@ -223,17 +286,15 @@ function problemCode(err: unknown): string | undefined {
 
 /**
  * Gửi đơn đăng ký: `POST /api/v1/tasks/{taskId}/applications`.
- * Lưu bản ghi BE trả về vào cache cục bộ để màn chi tiết hiện đúng trạng thái
- * (BE chưa có API đọc lại đơn của TNV).
+ * 03/12/2026: trạng thái được đọc lại từ BE (`GET /users/me/applications`) — không ghi cache thiết bị nữa.
  */
 export async function registerForTask(
   taskId: string,
-  volunteerId: string,
+  _volunteerId: string,
   note?: string,
 ): Promise<VolunteerReg> {
   try {
     const reg = await applyForTaskReal(taskId, note);
-    await upsertApplication({ ...reg, volunteerId });
     return reg;
   } catch (err) {
     // Dịch mã lỗi BE sang thông báo nghiệp vụ cho TNV.
@@ -317,6 +378,52 @@ export async function listTaskProgress(taskId: string): Promise<TaskProgressEntr
     .sort((a, b) => (a.submittedAt < b.submittedAt ? 1 : -1));
 }
 
+/**
+ * Cập nhật tiến độ từng phần (1–99 %): `POST /tasks/{taskId}/progress`.
+ * Khác `submitReview` (nộp hoàn thành 100 % + bắt buộc ảnh): ở đây ảnh là tuỳ chọn và
+ * trạng thái việc không đổi.
+ */
+export async function submitProgress(
+  taskId: string,
+  percent: number,
+  note?: string,
+  photoUris: string[] = [],
+): Promise<void> {
+  if (!Number.isInteger(percent) || percent < 1 || percent > 99) {
+    throw new Error('TASK_PROGRESS_PERCENT_INVALID');
+  }
+  await addTaskProgressReal(taskId, { percent, note: note?.trim() || null, photoUris });
+}
+
+// ── Bản thiết kế 3D của khu vực ─────────────────────────────────────────────
+/**
+ * `GET /api/v1/work-areas/{areaId}/design-scene` — bản thiết kế 3D đã lưu.
+ * Trả `null` khi khu vực chưa có bản thiết kế (BE 204).
+ */
+export async function getDesignScene(areaId: string): Promise<DesignSceneDto | null> {
+  return designSceneReal(areaId);
+}
+
+/**
+ * `GET /api/v1/design-assets` — kích thước thật của các mẫu 3D đã phát hành.
+ * 03/12/2026: app TNV vẽ khối hộp theo `kích thước mẫu × scale` giống trình dựng web.
+ */
+export async function getDesignAssets(): Promise<DesignAssetSummaryDto[]> {
+  return await designAssetsReal();
+}
+
+/** `GET /api/v1/files/{fileId}/download-url` — URL presigned của file (model `.glb`, ảnh…). */
+export async function getFileDownloadUrl(fileId: string): Promise<string | null> {
+  return await fileDownloadUrlReal(fileId);
+}
+
+/**
+ * 03/12/2026: nội dung model `.glb` dạng `data:` URL (tải qua gateway) — WebView không cần CORS bucket.
+ */
+export async function getFileContentDataUrl(fileId: string): Promise<string | null> {
+  return await fileContentDataUrlReal(fileId);
+}
+
 // ── Giờ đóng góp ─────────────────────────────────────────────────────────────
 /** Lịch sử giờ đóng góp: `GET /api/v1/users/me/attendance`. */
 export async function listMyTimesheets(_volunteerId: string): Promise<Timesheet[]> {
@@ -349,20 +456,23 @@ export async function cancelAttendanceRequest(requestId: string, version: number
 export interface CheckInResult {
   timesheet?: Timesheet;
   pendingApproval: boolean;
+  /** Đã lưu vào hàng đợi vì mất mạng — sẽ tự gửi lại khi có kết nối. */
+  queued?: boolean;
 }
 
 /**
  * Vào ca: `POST /task-assignments/{assignmentId}/attendance/check-in-requests`
  * (cần `taskId` để tra `assignmentId`). BE tạo đơn PENDING — phiên giờ công chỉ
- * có sau khi trưởng khu duyệt.
+ * có sau khi trưởng khu duyệt. `idempotencyKey` do hàng đợi giữ ổn định khi gửi lại.
  */
 export async function checkIn(
   _volunteerId: string,
   taskId?: string,
   note?: string,
+  idempotencyKey?: string,
 ): Promise<CheckInResult> {
   if (!taskId) throw new Error('TASK_REQUIRED');
-  await requestCheckInReal(taskId, note);
+  await requestCheckInReal(taskId, note, idempotencyKey);
   return { pendingApproval: true };
 }
 
@@ -426,6 +536,18 @@ export async function markNotificationRead(id: string): Promise<void> {
   await markNotificationReadReal(id);
 }
 
+/** P2-6: đăng ký/huỷ token push của điện thoại với NotificationAudit. */
+export async function registerDeviceToken(
+  token: string,
+  platform: 'IOS' | 'ANDROID' | 'WEB',
+): Promise<void> {
+  await registerDeviceTokenReal(token, platform);
+}
+
+export async function revokeDeviceToken(token: string): Promise<void> {
+  await revokeDeviceTokenReal(token);
+}
+
 export async function markAllNotificationsRead(): Promise<void> {
   await markAllNotificationsReadReal();
 }
@@ -471,19 +593,48 @@ export async function listContributionNeeds(): Promise<ContributionNeed[]> {
   return season ? contributionNeedsReal(season.id) : [];
 }
 
+/** Một đợt kêu gọi quyên góp vật tư đã phát hành (BE `support-requests` type MATERIAL_DONATION). */
+export interface MaterialAppeal {
+  id: string;
+  workAreaId: string;
+  description?: string | null;
+  materials: { materialId: string; requiredQuantity: number }[];
+}
+
+/**
+ * Đợt kêu gọi vật tư ĐÃ PHÁT HÀNH của giáo xứ (03/12/2026): TNV chỉ được cam kết vật tư theo các đợt này,
+ * không còn tự chọn "vật tư còn thiếu" — luật BE `PLEDGE_APPEAL_*`.
+ */
+export async function listMaterialAppeals(): Promise<MaterialAppeal[]> {
+  const rows = await supportRequestsReal();
+  return rows
+    .filter((row) => (row.supportType ?? '').toUpperCase() === 'MATERIAL_DONATION')
+    .filter((row) => ['PUBLISHED', 'PARTIALLY_FULFILLED'].includes((row.status ?? '').toUpperCase()))
+    .map((row) => ({
+      id: row.id,
+      workAreaId: row.workAreaId,
+      description: row.description ?? null,
+      materials: (row.materials ?? [])
+        .filter((line) => line.requiredQuantity > 0)
+        .map((line) => ({ materialId: line.materialId, requiredQuantity: line.requiredQuantity })),
+    }))
+    .filter((appeal) => appeal.materials.length > 0);
+}
+
 export interface PledgeMaterialInput {
   materialId: string;
   pledgedQuantity: number;
   note?: string;
 }
 
-/** Cam kết quyên góp vật tư: `POST /donations/material-pledges`. */
+/** Cam kết quyên góp vật tư: `POST /donations/material-pledges` (bắt buộc `supportRequestId`). */
 export async function pledgeMaterial(
   workAreaId: string,
+  supportRequestId: string,
   items: PledgeMaterialInput[],
   note?: string,
 ): Promise<MyContribution> {
-  return pledgeMaterialReal(workAreaId, items, note);
+  return pledgeMaterialReal(workAreaId, supportRequestId, items, note);
 }
 
 /** Cam kết quyên góp tiền: `POST /donations/monetary-pledges`. */
@@ -550,3 +701,36 @@ export async function recordEmergencyPurchase(
 export async function uploadEmergencyReceipt(uri: string): Promise<string> {
   return uploadFileToStorage(uri, 'PurchaseReceipt');
 }
+
+// ── Hàng đợi gửi lại khi mất mạng (outbox) ──────────────────────────────────
+// Hooks gọi 2 hàm dưới khi request lỗi `status === 0` (không kết nối được BE).
+
+/** Lưu đơn vào ca vào hàng đợi (kèm Idempotency-Key cố định để gửi lại không trùng). */
+export async function queueCheckIn(taskId: string, note?: string): Promise<void> {
+  await enqueueOutbox({
+    kind: 'CHECK_IN',
+    taskId,
+    note: note ?? '',
+    idempotencyKey: newIdempotencyKey(),
+  });
+}
+
+/** Lưu bài gửi duyệt (ghi chú + URI ảnh cục bộ) vào hàng đợi. */
+export async function queueReviewSubmission(
+  taskId: string,
+  note: string,
+  photoUris: string[],
+): Promise<void> {
+  await enqueueOutbox({ kind: 'SUBMIT_REVIEW', taskId, note, photoUris });
+}
+
+/** Gửi lại một mục trong hàng đợi (dùng bởi `flushOutbox`) — ném lỗi để outbox quyết định giữ/bỏ. */
+async function sendOutboxItem(item: OutboxItem): Promise<void> {
+  if (item.kind === 'CHECK_IN') {
+    await checkIn('', item.taskId, item.note || undefined, item.idempotencyKey);
+    return;
+  }
+  await submitReview(item.taskId, item.note, item.photoUris ?? []);
+}
+
+setOutboxSender(sendOutboxItem);

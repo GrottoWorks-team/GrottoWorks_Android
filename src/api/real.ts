@@ -13,7 +13,9 @@
 // CHƯA nối được (BE thiếu dữ liệu/endpoint):
 //   - liệt kê/huỷ đơn đăng ký của chính TNV: chưa có endpoint (cache cục bộ ở
 //     `applicationsCache.ts`).
-//   - mô hình 3D của khu vực: chưa có `design-scene` (scene mock ở màn TNV).
+//   - mô hình 3D của khu vực: 02/12/2026 đã có `GET /work-areas/{id}/design-scene`
+//     → màn TNV đọc bản thiết kế thật thay cho scene mock.
+import type { DesignSceneDto } from '../features/volunteer/designScene';
 import type {
   AvailabilitySlot,
   CommunityOption,
@@ -31,7 +33,7 @@ import type {
   VolunteerReg,
   WorkArea,
 } from '../types';
-import { http, saveTokens, ApiError } from './client';
+import { http, saveTokens, ApiError, API_BASE, loadTokens } from './client';
 import type { TokenPair } from './client';
 import { Platform } from 'react-native';
 import { File } from 'expo-file-system';
@@ -197,6 +199,127 @@ export interface MaterialDto {
   status: string;
 }
 
+// ── Vật tư được cấp cho việc + báo cáo vật tư sau khi làm xong (03/12/2026) ──
+/** Dòng phiếu cấp phát từ kho của khu (`MaterialAllocationDto.items[]`). */
+export interface AllocationItemDto {
+  id: string;
+  materialId: string;
+  materialCode?: string | null;
+  materialName: string;
+  unit?: string | null;
+  allocatedQuantity: number;
+}
+
+/** Phiếu cấp phát vật tư của một khu — `GET /api/v1/material-allocations?taskId=…`. */
+export interface AllocationDto {
+  id: string;
+  workAreaId: string;
+  workAreaName: string;
+  taskId?: string | null;
+  taskName?: string | null;
+  allocationDate?: string | null;
+  items: AllocationItemDto[];
+}
+
+/** Dòng cấp phát của một việc — `GET /api/v1/tasks/{taskId}/material-allocations` (05/12/2026). */
+export interface TaskAllocationLineDto {
+  materialAllocationItemId: string;
+  materialId: string;
+  materialCode: string;
+  materialName: string;
+  unit: string;
+  allocatedQuantity: number;
+}
+
+/** Báo cáo vật tư TNV nộp sau khi việc xong (`TaskMaterialReportDto`). */
+export interface TaskMaterialReportItemDto {
+  id: string;
+  materialAllocationItemId: string;
+  materialId: string;
+  materialName: string;
+  unit?: string | null;
+  allocatedQuantity: number;
+  reportedRemainingQuantity: number;
+  reportedDamagedQuantity: number;
+  reportedLostQuantity: number;
+  verifiedRemainingQuantity?: number | null;
+  verifiedDamagedQuantity?: number | null;
+  verifiedLostQuantity?: number | null;
+  note?: string | null;
+}
+
+export interface TaskMaterialReportDto {
+  id: string;
+  taskId: string;
+  taskName: string;
+  taskType?: string | null;
+  workAreaId: string;
+  reportedBy: string;
+  verifiedBy?: string | null;
+  /** BE trả `SUBMITTED` | `VERIFIED` | `REVISION_REQUIRED`. */
+  status: string;
+  note?: string | null;
+  revisionReason?: string | null;
+  reportedAt: string;
+  verifiedAt?: string | null;
+  items: TaskMaterialReportItemDto[];
+  version: number;
+}
+
+/** Vật tư đã cấp cho một việc — dùng để dựng form báo cáo vật tư dư/hỏng/mất. */
+export async function taskAllocationsReal(taskId: string): Promise<AllocationDto[]> {
+  // 05/12/2026: TNV (trưởng nhóm nhiệm vụ) KHÔNG đọc được `/material-allocations` của cả khu
+  // (BE chỉ cho PARISH/LEADER/MO). Endpoint theo task chỉ trả dòng cấp phát của chính việc đó.
+  const lines = await http<TaskAllocationLineDto[]>(`/tasks/${taskId}/material-allocations`);
+  if (lines.length === 0) return [];
+  return [
+    {
+      id: `task-${taskId}`,
+      workAreaId: '',
+      workAreaName: '',
+      taskId,
+      taskName: null,
+      allocationDate: null,
+      items: lines.map((line) => ({
+        id: line.materialAllocationItemId,
+        materialId: line.materialId,
+        materialCode: line.materialCode,
+        materialName: line.materialName,
+        unit: line.unit,
+        allocatedQuantity: line.allocatedQuantity,
+      })),
+    },
+  ];
+}
+
+/** Báo cáo vật tư của một việc (mới nhất trước) — `GET /tasks/{taskId}/material-reports`. */
+export async function taskMaterialReportsReal(taskId: string): Promise<TaskMaterialReportDto[]> {
+  return http<TaskMaterialReportDto[]>(`/tasks/${taskId}/material-reports`);
+}
+
+export interface SubmitMaterialReportLine {
+  materialAllocationItemId: string;
+  remainingQuantity: number;
+  damagedQuantity: number;
+  lostQuantity: number;
+  note?: string | null;
+}
+
+/**
+ * Nộp báo cáo vật tư — `POST /tasks/{taskId}/material-reports`.
+ * TNV của việc (hoặc trưởng khu giữ vật tư dư) nộp sau khi việc hoàn thành.
+ */
+export async function submitMaterialReportReal(
+  taskId: string,
+  items: SubmitMaterialReportLine[],
+  note?: string | null,
+): Promise<TaskMaterialReportDto> {
+  return http<TaskMaterialReportDto>(`/tasks/${taskId}/material-reports`, {
+    method: 'POST',
+    body: { items, note: note ?? null },
+  });
+}
+
 /**
  * Danh mục vật tư dùng để hiển thị tên/đơn vị trong chi tiết nhiệm vụ.
  * Các trường số lượng của `Material` thuộc API "vật tư theo khu" (BE chưa trả ở
@@ -334,6 +457,8 @@ export interface TaskDto {
   name: string;
   description?: string | null;
   completionCriteria?: string | null;
+  /** 02/12/2026: hướng dẫn làm (cách làm) — khác `completionCriteria` (điều kiện nghiệm thu). */
+  workInstructions?: string | null;
   taskType: string;
   purchaseRequestId?: string | null;
   priority: string;
@@ -463,6 +588,7 @@ export function toTask(dto: TaskDto): Task {
     taskType: ((dto.taskType ?? 'WORK').toUpperCase() as Task['taskType']) ?? 'WORK',
     purchaseRequestId: dto.purchaseRequestId ?? null,
     ...(dto.completionCriteria ? { completionCriteria: dto.completionCriteria } : {}),
+    ...(dto.workInstructions ? { workInstructions: dto.workInstructions } : {}),
   };
 }
 
@@ -495,6 +621,15 @@ export function toTimesheet(dto: AttendanceDto): Timesheet {
 /** GET /api/v1/users/me/assignments — phân công + đơn đăng ký của chính TNV. */
 export async function myAssignmentsReal(): Promise<AssignmentDto[]> {
   return await http<AssignmentDto[]>('/users/me/assignments');
+}
+
+/**
+ * GET /api/v1/users/me/applications (03/12/2026) — đơn đăng ký của chính TNV, đọc từ BE.
+ * Trước đây app giữ đơn trong cache cục bộ của thiết bị nên tài khoản đăng nhập sau (cùng máy)
+ * vẫn thấy "đang đăng ký" dù chưa hề bấm.
+ */
+export async function myApplicationsReal(): Promise<TaskApplicationDto[]> {
+  return await http<TaskApplicationDto[]>('/users/me/applications');
 }
 
 /** GET /api/v1/users/me/tasks — nhiệm vụ BE đã gắn cho TNV đang đăng nhập. */
@@ -550,13 +685,15 @@ export async function areaTasksReal(workAreaId: string): Promise<Task[]> {
   return dtos.map(toTask);
 }
 
-/** Yêu cầu hỗ trợ (TaskExecution `/support-requests`) — chỉ cần vị trí + task để lọc "đang tuyển". */
+/** Yêu cầu hỗ trợ (TaskExecution `/support-requests`) — đủ dữ liệu cho "đang tuyển" và đợt kêu gọi vật tư. */
 export interface SupportRequestDto {
   id: string;
   workAreaId: string;
   status: string;
   supportType?: string;
+  description?: string | null;
   positions: { id: string; name: string; taskId?: string | null }[];
+  materials?: { id: string; materialId: string; requiredQuantity: number }[];
 }
 
 /**
@@ -660,7 +797,7 @@ export interface AttendanceRequestDto {
 }
 
 /** UUID v4 đơn giản (BE bắt buộc header `Idempotency-Key` là UUID). */
-function newIdempotencyKey(): string {
+export function newIdempotencyKey(): string {
   const hex = (n: number) =>
     Array.from({ length: n }, () => Math.floor(Math.random() * 16).toString(16)).join('');
   return `${hex(8)}-${hex(4)}-4${hex(3)}-a${hex(3)}-${hex(12)}`;
@@ -681,6 +818,7 @@ export async function myAcceptedAssignmentReal(taskId: string): Promise<Assignme
 export async function requestCheckInReal(
   taskId: string,
   note?: string,
+  idempotencyKey?: string,
 ): Promise<AttendanceRequestDto> {
   const assignment = await myAcceptedAssignmentReal(taskId);
   if (!assignment) throw new Error('ASSIGNMENT_NOT_FOUND');
@@ -688,7 +826,7 @@ export async function requestCheckInReal(
     `/task-assignments/${assignment.id}/attendance/check-in-requests`,
     {
       method: 'POST',
-      headers: { 'Idempotency-Key': newIdempotencyKey() },
+      headers: { 'Idempotency-Key': idempotencyKey ?? newIdempotencyKey() },
       body: { note: note?.trim() || null },
     },
   );
@@ -749,13 +887,13 @@ export async function myAttendanceRequestsReal(
 // cho Ban phụ trách. Trong lúc làm nhiệm vụ, nếu thiếu vật tư khẩn cấp, TNV được tự
 // mua rồi ghi nhận tại đây (bắt buộc có hoá đơn, tổng tiền < 500.000đ).
 
-/** Biên lai mua khẩn cấp đã ghi nhận (`POST /tasks/{taskId}/emergency-purchases`). */
+/** Biên lai hoàn tiền vật tư đã gửi (`POST /tasks/{taskId}/reimbursements`). */
 export interface EmergencyPurchaseReceiptDto {
   id: string;
   workAreaId: string;
   seasonId: string;
   taskId?: string | null;
-  /** `MO_SELF_PURCHASE` | `VOLUNTEER_EMERGENCY`. */
+  /** `MO_SELF_PURCHASE` | `VOLUNTEER_EMERGENCY` | `TASK_LEADER_REIMBURSEMENT`. */
   source: string;
   buyerName: string;
   supplierName?: string | null;
@@ -765,9 +903,16 @@ export interface EmergencyPurchaseReceiptDto {
   invoiceFileIds: string[];
   note?: string | null;
   createdAt: string;
+  /** 02/12/2026: `PENDING_APPROVAL` → PARISH duyệt chi thì sổ quỹ mới ghi Chi. */
+  status?: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
+  /** Người được hoàn tiền (trưởng nhóm nhiệm vụ đã bỏ tiền). */
+  payeeUserId?: string | null;
 }
 
-/** POST /api/v1/tasks/{taskId}/emergency-purchases — TNV đang làm việc ghi nhận mua khẩn cấp. */
+/**
+ * POST /api/v1/tasks/{taskId}/reimbursements — trưởng nhóm nhiệm vụ (hoặc TNV được nhận việc) đã tự mua vật tư thiếu,
+ * gửi hoá đơn để MO nhập lên hệ thống và Ban hành giáo duyệt chi.
+ */
 export async function recordEmergencyPurchaseReal(input: {
   taskId: string;
   buyerName: string;
@@ -778,7 +923,7 @@ export async function recordEmergencyPurchaseReal(input: {
   receiptFileIds: string[];
   note?: string;
 }): Promise<EmergencyPurchaseReceiptDto> {
-  return await http<EmergencyPurchaseReceiptDto>(`/tasks/${input.taskId}/emergency-purchases`, {
+  return await http<EmergencyPurchaseReceiptDto>(`/tasks/${input.taskId}/reimbursements`, {
     method: 'POST',
     body: {
       buyerName: input.buyerName.trim(),
@@ -897,15 +1042,16 @@ export async function contributionNeedsReal(seasonId: string): Promise<Contribut
     }));
 }
 
-/** POST /api/v1/donations/material-pledges — cam kết quyên góp vật tư cho 1 khu vực. */
+/** POST /api/v1/donations/material-pledges — cam kết quyên góp vật tư theo đợt kêu gọi đã phát hành. */
 export async function pledgeMaterialReal(
   workAreaId: string,
+  supportRequestId: string,
   items: { materialId: string; pledgedQuantity: number; note?: string }[],
   note?: string,
 ): Promise<MyContribution> {
   const dto = await http<DonationDto>('/donations/material-pledges', {
     method: 'POST',
-    body: { workAreaId, items, note: note ?? null },
+    body: { workAreaId, supportRequestId, items, note: note ?? null },
   });
   return toMyContribution(dto);
 }
@@ -976,6 +1122,25 @@ export async function markNotificationReadReal(notificationId: string): Promise<
 /** POST /api/v1/notifications/read-all. */
 export async function markAllNotificationsReadReal(): Promise<void> {
   await http<unknown>('/notifications/read-all', { method: 'POST' });
+}
+
+/**
+ * POST /api/v1/notifications/devices (P2-6, 02/12/2026) — đăng ký token push của
+ * điện thoại để server đẩy thông báo ngay thay vì app phải poll 60s.
+ */
+export async function registerDeviceTokenReal(
+  token: string,
+  platform: 'IOS' | 'ANDROID' | 'WEB',
+): Promise<void> {
+  await http<unknown>('/notifications/devices', {
+    method: 'POST',
+    body: { token, platform },
+  });
+}
+
+/** DELETE /api/v1/notifications/devices/{token} — đăng xuất thì ngừng đẩy về máy. */
+export async function revokeDeviceTokenReal(token: string): Promise<void> {
+  await http<unknown>(`/notifications/devices/${encodeURIComponent(token)}`, { method: 'DELETE' });
 }
 
 /** Tuỳ chọn nhận thông báo của chính người dùng. */
@@ -1148,6 +1313,114 @@ export async function taskStartEligibilityReal(taskId: string): Promise<TaskStar
 export async function taskProgressReal(taskId: string): Promise<TaskProgressDto[]> {
   const dtos = await http<TaskProgressDto[]>(`/tasks/${taskId}/progress?size=50`);
   return dtos;
+}
+
+/**
+ * Cập nhật tiến độ từng phần: `POST /api/v1/tasks/{taskId}/progress` (BE role VOLUNTEER).
+ * `percentComplete` 1–99 không đổi trạng thái việc; ảnh minh chứng tuỳ chọn (upload trước để lấy `fileId`).
+ */
+export async function addTaskProgressReal(
+  taskId: string,
+  input: { percent: number; note?: string | null; photoUris?: string[] },
+): Promise<TaskProgressDto> {
+  const evidence: ProgressEvidenceDto[] = [];
+  for (const uri of input.photoUris ?? []) {
+    evidence.push({ fileId: await uploadEvidenceFile(uri), caption: null });
+  }
+  return await http<TaskProgressDto>(`/tasks/${taskId}/progress`, {
+    method: 'POST',
+    body: {
+      percentComplete: input.percent,
+      note: input.note ?? null,
+      evidence,
+      version: null,
+    },
+  });
+}
+
+/**
+ * GET /api/v1/work-areas/{areaId}/design-scene — bản thiết kế 3D đã lưu của khu vực
+ * (02/12/2026). `null` = khu vực chưa có bản thiết kế (BE trả 204).
+ */
+export async function designSceneReal(areaId: string): Promise<DesignSceneDto | null> {
+  const dto = await http<DesignSceneDto | undefined>(`/work-areas/${areaId}/design-scene`);
+  return dto ?? null;
+}
+
+/** `DesignAssetDto` của `GET /design-assets` — dùng kích thước thật + file `.glb` để vẽ/ tải model ở app TNV. */
+export interface DesignAssetSummaryDto {
+  code: string;
+  glbFileId: string;
+  realWidthM: number;
+  realHeightM: number;
+  realDepthM: number;
+}
+
+/**
+ * GET /api/v1/design-assets — catalog mẫu 3D đã phát hành (mọi vai trò đã đăng nhập đều đọc được).
+ * 03/12/2026: app TNV cần kích thước thật của mẫu để vẽ đúng như trình dựng web.
+ */
+export async function designAssetsReal(): Promise<DesignAssetSummaryDto[]> {
+  return await http<DesignAssetSummaryDto[]>('/design-assets');
+}
+
+/** `GET /api/v1/files/{fileId}/download-url` — URL presigned (tải/xem tệp, hạn ngắn). */
+export async function fileDownloadUrlReal(fileId: string): Promise<string | null> {
+  const dto = await http<{ downloadUrl?: string }>(`/files/${fileId}/download-url`);
+  return dto?.downloadUrl ?? null;
+}
+
+/** Giới hạn dung lượng model nạp vào WebView (base64 phình thêm ~33%). */
+const MODEL_DATA_URL_MAX_BYTES = 12 * 1024 * 1024;
+
+/** Base64 thuần JS — chạy được cả native lẫn web (không phụ thuộc `btoa`/`Buffer`). */
+function base64FromBytes(bytes: Uint8Array): string {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const chunks: string[] = [];
+  let chunk = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i];
+    const hasB1 = i + 1 < bytes.length;
+    const hasB2 = i + 2 < bytes.length;
+    const b1 = hasB1 ? bytes[i + 1] : 0;
+    const b2 = hasB2 ? bytes[i + 2] : 0;
+    chunk +=
+      alphabet[b0 >> 2] +
+      alphabet[((b0 & 3) << 4) | (b1 >> 4)] +
+      (hasB1 ? alphabet[((b1 & 15) << 2) | (b2 >> 6)] : '=') +
+      (hasB2 ? alphabet[b2 & 63] : '=');
+    if (chunk.length >= 8192) {
+      chunks.push(chunk);
+      chunk = '';
+    }
+  }
+  if (chunk) chunks.push(chunk);
+  return chunks.join('');
+}
+
+/**
+ * 03/12/2026: tải model `.glb` qua gateway (`GET /api/v1/files/{id}/content`) rồi nhúng dạng
+ * `data:model/gltf-binary;base64,…` cho WebView.
+ *
+ * Vì sao không để WebView tự tải presigned URL: WebView chạy ở origin `null` nên áp CORS, còn bucket
+ * R2/MinIO chỉ trả `Access-Control-Allow-Origin` khi được cấu hình CORS → model bị chặn và app phải
+ * rơi về khối hộp demo. Tải ở phía React Native (không bị CORS) rồi nhúng là cách chạy thật.
+ * Quá lớn / lỗi mạng / mất quyền → `null` (màn hình rơi về khối hộp kèm ghi chú).
+ */
+export async function fileContentDataUrlReal(fileId: string): Promise<string | null> {
+  let buffer: ArrayBuffer;
+  try {
+    const tokens = await loadTokens();
+    const res = await expoFetch(`${API_BASE}/files/${fileId}/content`, {
+      headers: tokens?.accessToken ? { Authorization: `Bearer ${tokens.accessToken}` } : {},
+    });
+    if (!res.ok) return null;
+    buffer = await res.arrayBuffer();
+  } catch {
+    return null;
+  }
+  if (!buffer.byteLength || buffer.byteLength > MODEL_DATA_URL_MAX_BYTES) return null;
+  return `data:model/gltf-binary;base64,${base64FromBytes(new Uint8Array(buffer))}`;
 }
 
 /**
