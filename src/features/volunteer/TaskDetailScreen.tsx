@@ -66,10 +66,14 @@ export function TaskDetailScreen() {
   const checkOut = useCheckOut(volunteerId);
   const cancelRequest = useCancelAttendanceRequest(volunteerId);
   const { data: progress = [] } = useTaskProgress(params.taskId);
-  // Báo cáo vật tư sau khi việc xong (03/12/2026): BE chỉ nhận khi việc đã COMPLETED
-  // (hoặc CANCELLED còn phiếu cấp phát) → chỉ tải dữ liệu trong những trạng thái đó.
+  // Báo cáo vật tư sau khi việc xong (03/12/2026): BE nhận khi việc đã COMPLETED
+  // (hoặc CANCELLED còn phiếu cấp phát), VÀ với việc THU DỌN thì nhận ngay khi đang chờ nghiệm thu
+  // (SUBMITTED — `dismantleInReview` bên Resource) vì chính báo cáo đó là điều kiện để duyệt xong.
+  // 06/12/2026 (BUG): trước đây chỉ bật cho COMPLETED/CANCELLED nên việc thu dọn đang SUBMITTED
+  // không có chỗ nộp báo cáo → nút nghiệm thu bị khoá vĩnh viễn.
+  const dismantleInReview = task?.taskType === 'DISMANTLE' && task?.backendStatus === 'SUBMITTED';
   const materialStepActive =
-    task?.backendStatus === 'COMPLETED' || task?.backendStatus === 'CANCELLED';
+    task?.backendStatus === 'COMPLETED' || task?.backendStatus === 'CANCELLED' || dismantleInReview;
   const allocationsQuery = useTaskAllocations(params.taskId, Boolean(materialStepActive));
   const { data: taskAllocations = [] } = allocationsQuery;
   const reportsQuery = useTaskMaterialReports(params.taskId, Boolean(materialStepActive));
@@ -322,7 +326,8 @@ export function TaskDetailScreen() {
     (!hasTeamLeader || isTeamLeader);
   const lastProgress = progress.find((entry) => !entry.isSubmission);
 
-  // Báo cáo vật tư (sau khi việc COMPLETED/CANCELLED): TNV của việc, ưu tiên trưởng nhóm.
+  // Báo cáo vật tư (sau khi việc COMPLETED/CANCELLED — hoặc việc thu dọn đang chờ nghiệm thu):
+  // TNV của việc, ưu tiên trưởng nhóm.
   const latestMaterialReport = materialReports[0];
   const materialReportOpen =
     !latestMaterialReport || latestMaterialReport.status === 'REVISION_REQUIRED';
@@ -330,7 +335,8 @@ export function TaskDetailScreen() {
     myStatus === 'ACCEPTED' &&
     (!hasTeamLeader || isTeamLeader) &&
     (task.backendStatus === 'COMPLETED' ||
-      (task.backendStatus === 'CANCELLED' && taskAllocations.length > 0)) &&
+      (task.backendStatus === 'CANCELLED' && taskAllocations.length > 0) ||
+      dismantleInReview) &&
     materialReportOpen;
   const allocationLines = taskAllocations.flatMap((allocation) =>
     allocation.items.map((item) => ({ ...item, allocationId: allocation.id })),
