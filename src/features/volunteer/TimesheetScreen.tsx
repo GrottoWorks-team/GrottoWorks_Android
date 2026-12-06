@@ -11,6 +11,7 @@ import { Button } from '../../components/Button';
 import { StatusTag } from '../../components/StatusTag';
 import { Calendar } from '../../components/Calendar';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { SeasonPicker } from '../../components/SeasonPicker';
 import { EmptyState } from '../../components/EmptyState';
 import { useToast } from '../../components/Toast';
 import { useAuth } from '../../auth/AuthContext';
@@ -27,6 +28,7 @@ import {
 } from '../../api/hooks';
 import { useRefreshControl } from '../../lib/useRefreshControl';
 import { formatDuration, viDate } from '../../lib/format';
+import { useSeason } from '../season/SeasonContext';
 import type { Timesheet } from '../../types';
 import { colors, radius, spacing } from '../../theme/tokens';
 
@@ -42,9 +44,10 @@ export function TimesheetScreen() {
   const toast = useToast();
   const { user } = useAuth();
   const volunteerId = user?.id ?? '';
-  const timesheetsQuery = useMyTimesheets(volunteerId);
+  const { seasonId } = useSeason();
+  const timesheetsQuery = useMyTimesheets(volunteerId, seasonId);
   const { data: timesheets = [] } = timesheetsQuery;
-  const tasksQuery = useMyTasks(volunteerId);
+  const tasksQuery = useMyTasks(volunteerId, seasonId);
   const { data: tasks = [] } = tasksQuery;
   const checkIn = useCheckIn(volunteerId);
   const checkOut = useCheckOut(volunteerId);
@@ -182,6 +185,8 @@ export function TimesheetScreen() {
         refreshControl={<RefreshControl {...refresh} />}
       >
         <ScreenHeader title={t('timesheets.title')} sub={t('timesheets.sub')} />
+
+        <SeasonPicker />
 
         {/* Tổng giờ + nút vào/ra ca */}
         <Card style={styles.summary}>

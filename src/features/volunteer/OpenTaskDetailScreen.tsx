@@ -23,6 +23,7 @@ import {
   useTaskMaterials,
 } from '../../api/hooks';
 import { assignmentStatus, skillMatchScore } from '../../types';
+import { useSeason } from '../season/SeasonContext';
 import { colors, radius, spacing } from '../../theme/tokens';
 import type { TasksStackParamList } from '../../navigation/types';
 
@@ -34,9 +35,10 @@ export function OpenTaskDetailScreen() {
   const { user } = useAuth();
   const { params } = useRoute<DetailRoute>();
   const volunteerId = user?.id ?? '';
+  const { seasonId } = useSeason();
 
   const { data: task, isPending, isError } = useTask(params.taskId);
-  const { data: areas = [] } = useAreas();
+  const { data: areas = [] } = useAreas(seasonId);
   const { data: materials = [] } = useTaskMaterials();
   const { data: myReg } = useMyReg(params.taskId, volunteerId);
   const register = useRegisterForTask(volunteerId);

@@ -7,6 +7,7 @@ import { AppState, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider } from './src/auth/AuthContext';
+import { SeasonProvider } from './src/features/season/SeasonContext';
 import { ToastProvider } from './src/components/Toast';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { flushPendingNavigation, navigationRef } from './src/navigation/navigationRef';
@@ -35,19 +36,21 @@ export default function App() {
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <ToastProvider>
-            {/* `ref` để chạm thông báo trên khay mở đúng nhiệm vụ (xem navigationRef.ts). */}
-            <NavigationContainer
-              ref={navigationRef}
-              onReady={flushPendingNavigation}
-              onStateChange={flushPendingNavigation}
-            >
-              <RootNavigator />
-            </NavigationContainer>
-            {/* Thông báo in-app → khay thông báo của điện thoại (khi đã đăng nhập). */}
-            <NotificationBridge />
-            <StatusBar style="dark" />
-          </ToastProvider>
+          <SeasonProvider>
+            <ToastProvider>
+              {/* `ref` để chạm thông báo trên khay mở đúng nhiệm vụ (xem navigationRef.ts). */}
+              <NavigationContainer
+                ref={navigationRef}
+                onReady={flushPendingNavigation}
+                onStateChange={flushPendingNavigation}
+              >
+                <RootNavigator />
+              </NavigationContainer>
+              {/* Thông báo in-app → khay thông báo của điện thoại (khi đã đăng nhập). */}
+              <NotificationBridge />
+              <StatusBar style="dark" />
+            </ToastProvider>
+          </SeasonProvider>
         </AuthProvider>
       </QueryClientProvider>
     </SafeAreaProvider>

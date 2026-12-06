@@ -14,9 +14,11 @@ import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { StatusTag } from '../../components/StatusTag';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { SeasonPicker } from '../../components/SeasonPicker';
 import { useAuth } from '../../auth/AuthContext';
 import { myAssignmentStatus } from '../../api';
 import { useAreas, useMyRegs, useMyTasks, useMyTimesheets, useOpenTasks, useTask } from '../../api/hooks';
+import { useSeason } from '../season/SeasonContext';
 import { useRefreshControl } from '../../lib/useRefreshControl';
 import { skillMatchScore } from '../../types';
 import type { VolunteerReg } from '../../types';
@@ -35,15 +37,16 @@ export function HomeScreen() {
   const { user } = useAuth();
   const navigation = useNavigation<Nav>();
   const volunteerId = user?.id ?? '';
-  const tasksQuery = useMyTasks(volunteerId);
+  const { seasonId } = useSeason();
+  const tasksQuery = useMyTasks(volunteerId, seasonId);
   const { data: tasks = [] } = tasksQuery;
-  const timesheetsQuery = useMyTimesheets(volunteerId);
+  const timesheetsQuery = useMyTimesheets(volunteerId, seasonId);
   const { data: timesheets = [] } = timesheetsQuery;
   const regsQuery = useMyRegs(volunteerId);
   const { data: regs = [] } = regsQuery;
-  const openTasksQuery = useOpenTasks(volunteerId, user?.communityId);
+  const openTasksQuery = useOpenTasks(volunteerId, user?.communityId, seasonId);
   const { data: openTasks = [] } = openTasksQuery;
-  const areasQuery = useAreas();
+  const areasQuery = useAreas(seasonId);
   const { data: areas = [] } = areasQuery;
   const refresh = useRefreshControl([
     tasksQuery.refetch,
@@ -67,6 +70,8 @@ export function HomeScreen() {
   );
   const totalHours = timesheets.reduce((sum, ts) => sum + ts.hours, 0);
   const round1 = (n: number) => Math.round(n * 10) / 10;
+  // Đơn đăng ký không có tham số mùa ở BE → chỉ hiện đơn của khu thuộc mùa đang chọn.
+  const seasonAreaIds = new Set(areas.map((area) => area.id));
 
   const suggested = user
     ? [...openTasks].sort((a, b) => skillMatchScore(b, user) - skillMatchScore(a, user)).slice(0, 3)
@@ -82,6 +87,8 @@ export function HomeScreen() {
           title={t('home.greeting', { name: user?.name ?? '' })}
           sub={t('app.parish')}
         />
+
+        <SeasonPicker />
 
         {/* Lối tắt hành động — việc hay dùng phải với tới được từ màn đầu. */}
         <View style={styles.quickWrap}>
@@ -169,7 +176,8 @@ export function HomeScreen() {
               <RegRow
                 key={reg.id}
                 reg={reg}
-                  onPress={() =>
+                areaIds={seasonAreaIds}
+                  onPress={()=>
                     navigation.navigate('Tasks', {
                       screen: 'OpenDetail',
                       params: { taskId: reg.taskId },
@@ -234,9 +242,19 @@ export function HomeScreen() {
   );
 }
 
-function RegRow({ reg, onPress }: { reg: VolunteerReg; onPress: () => void }) {
+function RegRow({
+  reg,
+  areaIds,
+  onPress,
+}: {
+  reg: VolunteerReg;
+  areaIds: Set<string>;
+  onPress: () => void;
+}) {
   const { t } = useTranslation();
   const { data: task } = useTask(reg.taskId);
+  // Việc chưa tải xong thì giữ hiển thị; tải xong mà khu không thuộc mùa đang chọn thì ẩn.
+  if (task && areaIds.size > 0 && !areaIds.has(task.areaId)) return null;
   const title = task?.title ?? reg.taskId;
   const status = reg.status === 'PENDING' ? 'REG_PENDING' : reg.status;
   return (

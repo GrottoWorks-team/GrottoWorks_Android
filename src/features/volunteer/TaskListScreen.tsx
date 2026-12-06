@@ -11,9 +11,11 @@ import { Card } from '../../components/Card';
 import { StatusTag } from '../../components/StatusTag';
 import { EmptyState } from '../../components/EmptyState';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { SeasonPicker } from '../../components/SeasonPicker';
 import { useAuth } from '../../auth/AuthContext';
 import { isRealApiActive, myAssignmentStatus } from '../../api';
 import { useAreas, useMyAttendanceRequests, useMyTasks, useMyTimesheets, useOpenTasks } from '../../api/hooks';
+import { useSeason } from '../season/SeasonContext';
 import { useRefreshControl } from '../../lib/useRefreshControl';
 import { viDate } from '../../lib/format';
 import { skillMatchScore } from '../../types';
@@ -32,22 +34,23 @@ export function TaskListScreen() {
   const { user } = useAuth();
   const navigation = useNavigation<Nav>();
   const volunteerId = user?.id ?? '';
+  const { seasonId } = useSeason();
   const [tab, setTab] = useState<SubTab>('mine');
 
   const [filter, setFilter] = useState<Filter>('all');
   // Mặc định xem khu vực của mình trước (giống cách TNV thường tìm việc gần nhất).
   const [openAreaFilter, setOpenAreaFilter] = useState<OpenAreaFilter>('mine');
 
-  const tasksQuery = useMyTasks(volunteerId);
+  const tasksQuery = useMyTasks(volunteerId, seasonId);
   const { data: tasks = [], isPending } = tasksQuery;
-  const openQuery = useOpenTasks(volunteerId, user?.communityId);
+  const openQuery = useOpenTasks(volunteerId, user?.communityId, seasonId);
   const { data: openTasks = [], isPending: openPending } = openQuery;
-  const areasQuery = useAreas();
+  const areasQuery = useAreas(seasonId);
   const { data: areas = [] } = areasQuery;
   // Trạng thái "việc của tôi": đơn vào ca đang chờ duyệt / phiên đang mở.
   const requestsQuery = useMyAttendanceRequests(volunteerId);
   const { data: attendanceRequests = [] } = requestsQuery;
-  const timesheetsQuery = useMyTimesheets(volunteerId);
+  const timesheetsQuery = useMyTimesheets(volunteerId, seasonId);
   const { data: timesheets = [] } = timesheetsQuery;
   const openSessionAssignmentId = timesheets.find((ts) => ts.status === 'OPEN')?.assignmentId;
   const pendingAssignmentIds = new Set(attendanceRequests.map((row) => row.assignmentId));
@@ -135,6 +138,8 @@ export function TaskListScreen() {
           sub={tab === 'mine' ? t('tasks.sub') : t('open.sub')}
         />
       </View>
+
+      <SeasonPicker />
 
       {/* Sub-tab: Việc của tôi | Đang tuyển */}
       <View style={styles.subTabs}>

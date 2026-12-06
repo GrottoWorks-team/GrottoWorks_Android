@@ -37,6 +37,7 @@ import {
 } from '../../api/hooks';
 import { useRefreshControl } from '../../lib/useRefreshControl';
 import { round1 } from '../../lib/format';
+import { useSeason } from '../season/SeasonContext';
 import { colors, radius, spacing } from '../../theme/tokens';
 import type { TasksStackParamList } from '../../navigation/types';
 
@@ -50,13 +51,14 @@ export function TaskDetailScreen() {
   const { params } = useRoute<DetailRoute>();
   const navigation = useNavigation<DetailNav>();
   const volunteerId = user?.id ?? '';
+  const { seasonId } = useSeason();
 
   const taskQuery = useTask(params.taskId);
   const { data: task, isPending, isError } = taskQuery;
-  const areasQuery = useAreas();
+  const areasQuery = useAreas(seasonId);
   const { data: areas = [] } = areasQuery;
   const { data: materials = [] } = useTaskMaterials();
-  const timesheetsQuery = useMyTimesheets(volunteerId);
+  const timesheetsQuery = useMyTimesheets(volunteerId, seasonId);
   const { data: timesheets = [] } = timesheetsQuery;
   const requestsQuery = useMyAttendanceRequests(volunteerId);
   const { data: attendanceRequests = [] } = requestsQuery;

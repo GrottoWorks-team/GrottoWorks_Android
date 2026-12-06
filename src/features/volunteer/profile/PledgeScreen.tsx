@@ -9,11 +9,13 @@ import { AppText } from '../../../components/AppText';
 import { Card } from '../../../components/Card';
 import { Button } from '../../../components/Button';
 import { ScreenHeader } from '../../../components/ScreenHeader';
+import { SeasonPicker } from '../../../components/SeasonPicker';
 import { EmptyState } from '../../../components/EmptyState';
 import { useToast } from '../../../components/Toast';
 import { useAuth } from '../../../auth/AuthContext';
 import { ApiError } from '../../../api';
 import { round1 } from '../../../lib/format';
+import { useSeason } from '../../season/SeasonContext';
 import {
   useAreas,
   useMaterialAppeals,
@@ -31,6 +33,7 @@ export function PledgeScreen() {
   const navigation = useNavigation();
   const { user } = useAuth();
   const volunteerId = user?.id ?? '';
+  const { seasonId } = useSeason();
 
   const [mode, setMode] = useState<Mode>('material');
   const [appealId, setAppealId] = useState<string | null>(null);
@@ -40,8 +43,8 @@ export function PledgeScreen() {
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const { data: appeals = [], isPending } = useMaterialAppeals();
-  const { data: areas = [] } = useAreas();
+  const { data: appeals = [], isPending } = useMaterialAppeals(seasonId);
+  const { data: areas = [] } = useAreas(seasonId);
   const { data: materials = [] } = useTaskMaterials();
   const pledgeMaterial = usePledgeMaterial(volunteerId);
   const pledgeMoney = usePledgeMoney(volunteerId);
@@ -72,6 +75,7 @@ export function PledgeScreen() {
         if (!Number.isFinite(value) || value <= 0) return setError(t('pledge.qtyInvalid'));
         await pledgeMoney.mutateAsync({
           amount: value,
+          seasonId,
           ...(note.trim() ? { note: note.trim() } : {}),
         });
       }
@@ -95,6 +99,8 @@ export function PledgeScreen() {
     <Screen>
       <ScrollView contentContainerStyle={styles.scroll}>
         <ScreenHeader title={t('pledge.title')} sub={t('pledge.sub')} />
+
+        <SeasonPicker />
 
         <View style={styles.tabs}>
           <TabButton

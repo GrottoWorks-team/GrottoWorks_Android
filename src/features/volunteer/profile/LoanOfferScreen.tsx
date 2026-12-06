@@ -10,15 +10,18 @@ import { AppText } from '../../../components/AppText';
 import { Card } from '../../../components/Card';
 import { Button } from '../../../components/Button';
 import { ScreenHeader } from '../../../components/ScreenHeader';
+import { SeasonPicker } from '../../../components/SeasonPicker';
 import { useToast } from '../../../components/Toast';
 import { useAreas, useOfferLoan } from '../../../api/hooks';
+import { useSeason } from '../../season/SeasonContext';
 import { colors, radius, spacing } from '../../../theme/tokens';
 
 export function LoanOfferScreen() {
   const { t } = useTranslation();
   const toast = useToast();
   const navigation = useNavigation();
-  const { data: areas = [] } = useAreas();
+  const { seasonId } = useSeason();
+  const { data: areas = [] } = useAreas(seasonId);
   const offer = useOfferLoan();
 
   const [ownerName, setOwnerName] = useState('');
@@ -54,6 +57,7 @@ export function LoanOfferScreen() {
         ...(description.trim() ? { description: description.trim() } : {}),
         ...(condition.trim() ? { initialCondition: condition.trim() } : {}),
         ...(areaId ? { workAreaId: areaId } : {}),
+        ...(seasonId ? { seasonId } : {}),
       });
       toast(t('loan.success'));
       navigation.goBack();
@@ -66,6 +70,8 @@ export function LoanOfferScreen() {
     <Screen>
       <ScrollView contentContainerStyle={styles.scroll}>
         <ScreenHeader title={t('loan.title')} sub={t('loan.sub')} />
+
+        <SeasonPicker />
 
         <Card style={styles.card}>
           <Field label={t('loan.itemName')}>

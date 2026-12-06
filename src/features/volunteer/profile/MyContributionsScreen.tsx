@@ -6,10 +6,12 @@ import { Screen } from '../../../components/Screen';
 import { AppText } from '../../../components/AppText';
 import { Card } from '../../../components/Card';
 import { ScreenHeader } from '../../../components/ScreenHeader';
+import { SeasonPicker } from '../../../components/SeasonPicker';
 import { EmptyState } from '../../../components/EmptyState';
 import { StatusTag } from '../../../components/StatusTag';
 import { useAuth } from '../../../auth/AuthContext';
 import { useMyContributions } from '../../../api/hooks';
+import { useSeason } from '../../season/SeasonContext';
 import { round1, vnd } from '../../../lib/format';
 import { colors, spacing } from '../../../theme/tokens';
 
@@ -17,12 +19,15 @@ export function MyContributionsScreen() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const volunteerId = user?.id ?? '';
-  const { data: contributions = [], isPending } = useMyContributions(volunteerId);
+  const { seasonId } = useSeason();
+  const { data: contributions = [], isPending } = useMyContributions(volunteerId, seasonId);
 
   return (
     <Screen>
       <ScrollView contentContainerStyle={styles.scroll}>
         <ScreenHeader title={t('contrib.title')} sub={t('contrib.sub')} />
+
+        <SeasonPicker />
 
         {isPending ? (
           <AppText variant="sub">{t('common.loading')}</AppText>

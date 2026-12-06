@@ -56,12 +56,12 @@ import { subscribeOutbox, type OutboxItem } from '../lib/outbox';
 import type { Timesheet } from '../types';
 
 export const keys = {
-  tasks: (volunteerId: string) => ['tasks', volunteerId] as const,
-  openTasks: (volunteerId: string) => ['openTasks', volunteerId] as const,
+  tasks: (volunteerId: string, seasonId = '') => ['tasks', volunteerId, seasonId] as const,
+  openTasks: (volunteerId: string, seasonId = '') => ['openTasks', volunteerId, seasonId] as const,
   task: (id: string) => ['task', id] as const,
   myRegs: (volunteerId: string) => ['myRegs', volunteerId] as const,
   myReg: (taskId: string, volunteerId: string) => ['myReg', taskId, volunteerId] as const,
-  timesheets: (volunteerId: string) => ['timesheets', volunteerId] as const,
+  timesheets: (volunteerId: string, seasonId = '') => ['timesheets', volunteerId, seasonId] as const,
   attendanceRequests: (volunteerId: string) => ['attendanceRequests', volunteerId] as const,
   areas: ['areas'] as const,
   areaTasks: (areaId: string) => ['areaTasks', areaId] as const,
@@ -69,8 +69,8 @@ export const keys = {
   skills: ['skills'] as const,
   notifications: ['notifications'] as const,
   notificationPreferences: ['notification-preferences'] as const,
-  recognition: (volunteerId: string) => ['recognition', volunteerId] as const,
-  contributions: (volunteerId: string) => ['contributions', volunteerId] as const,
+  recognition: (volunteerId: string, seasonId = '') => ['recognition', volunteerId, seasonId] as const,
+  contributions: (volunteerId: string, seasonId = '') => ['contributions', volunteerId, seasonId] as const,
   contributionNeeds: ['contributionNeeds'] as const,
   materialAppeals: ['materialAppeals'] as const,
   communities: ['communities'] as const,
@@ -81,7 +81,13 @@ export const keys = {
 export const useCommunities = () =>
   useQuery({ queryKey: keys.communities, queryFn: listCommunities });
 
-export const useAreas = () => useQuery({ queryKey: keys.areas, queryFn: listAreas });
+/** Khu vực của mùa đã chọn (mặc định: mùa đang làm việc). */
+export const useAreas = (seasonId = '') =>
+  useQuery({
+    queryKey: [...keys.areas, seasonId] as const,
+    queryFn: () => listAreas(seasonId || undefined),
+    enabled: Boolean(seasonId),
+  });
 
 export const useAreaTasks = (areaId: string) =>
   useQuery({
@@ -117,22 +123,26 @@ export function useUpdateNotificationPreferences() {
   });
 }
 
-export const useMyRecognition = (volunteerId: string) =>
+export const useMyRecognition = (volunteerId: string, seasonId = '') =>
   useQuery({
-    queryKey: keys.recognition(volunteerId),
-    queryFn: getMyRecognition,
-    enabled: Boolean(volunteerId),
+    queryKey: keys.recognition(volunteerId, seasonId),
+    queryFn: () => getMyRecognition(seasonId || undefined),
+    enabled: Boolean(volunteerId) && Boolean(seasonId),
   });
 
-export const useMyContributions = (volunteerId: string) =>
+export const useMyContributions = (volunteerId: string, seasonId = '') =>
   useQuery({
-    queryKey: keys.contributions(volunteerId),
-    queryFn: listMyContributions,
-    enabled: Boolean(volunteerId),
+    queryKey: keys.contributions(volunteerId, seasonId),
+    queryFn: () => listMyContributions(seasonId || undefined),
+    enabled: Boolean(volunteerId) && Boolean(seasonId),
   });
 
-export const useContributionNeeds = () =>
-  useQuery({ queryKey: keys.contributionNeeds, queryFn: listContributionNeeds });
+export const useContributionNeeds = (seasonId = '') =>
+  useQuery({
+    queryKey: [...keys.contributionNeeds, seasonId] as const,
+    queryFn: () => listContributionNeeds(seasonId || undefined),
+    enabled: Boolean(seasonId),
+  });
 
 /**
  * Điều kiện bắt đầu việc (12/11/2026): tới giờ bắt đầu, đủ thành viên nhận việc, đã cấp đủ vật tư.
@@ -158,21 +168,21 @@ export function useRecordEmergencyPurchase(taskId: string) {
   });
 }
 
-export const useMyTasks = (volunteerId: string) =>
+export const useMyTasks = (volunteerId: string, seasonId = '') =>
   useQuery({
-    queryKey: keys.tasks(volunteerId),
-    queryFn: () => listMyTasks(volunteerId),
-    enabled: Boolean(volunteerId),
+    queryKey: keys.tasks(volunteerId, seasonId),
+    queryFn: () => listMyTasks(volunteerId, seasonId || undefined),
+    enabled: Boolean(volunteerId) && Boolean(seasonId),
     // Trạng thái việc đổi từ phía leader (phát hành/duyệt check-in) → luôn làm mới
     // khi mở lại màn hình thay vì dùng cache 30s.
     staleTime: 0,
   });
 
-export const useOpenTasks = (volunteerId: string, communityId?: string) =>
+export const useOpenTasks = (volunteerId: string, communityId?: string, seasonId = '') =>
   useQuery({
-    queryKey: [...keys.openTasks(volunteerId), communityId ?? ''] as const,
-    queryFn: () => listOpenTasks(volunteerId, communityId),
-    enabled: Boolean(volunteerId),
+    queryKey: [...keys.openTasks(volunteerId, seasonId), communityId ?? ''] as const,
+    queryFn: () => listOpenTasks(volunteerId, communityId, seasonId || undefined),
+    enabled: Boolean(volunteerId) && Boolean(seasonId),
     staleTime: 0,
   });
 
@@ -206,10 +216,10 @@ export const useMyReg = (taskId: string, volunteerId: string) =>
     enabled: Boolean(taskId) && Boolean(volunteerId),
   });
 
-export const useMyTimesheets = (volunteerId: string) => useQuery({
-    queryKey: keys.timesheets(volunteerId),
-    queryFn: () => listMyTimesheets(volunteerId),
-    enabled: Boolean(volunteerId),
+export const useMyTimesheets = (volunteerId: string, seasonId = '') => useQuery({
+    queryKey: keys.timesheets(volunteerId, seasonId),
+    queryFn: () => listMyTimesheets(volunteerId, seasonId || undefined),
+    enabled: Boolean(volunteerId) && Boolean(seasonId),
     staleTime: 0,
   });
 
@@ -490,9 +500,13 @@ export interface PledgeMaterialArgs {
   note?: string;
 }
 
-/** Đợt kêu gọi vật tư đã phát hành để TNV chọn khi cam kết. */
-export const useMaterialAppeals = () =>
-  useQuery({ queryKey: keys.materialAppeals, queryFn: listMaterialAppeals });
+/** Đợt kêu gọi vật tư đã phát hành để TNV chọn khi cam kết (theo mùa đã chọn). */
+export const useMaterialAppeals = (seasonId = '') =>
+  useQuery({
+    queryKey: [...keys.materialAppeals, seasonId] as const,
+    queryFn: () => listMaterialAppeals(seasonId || undefined),
+    enabled: Boolean(seasonId),
+  });
 
 export function usePledgeMaterial(volunteerId: string) {
   const qc = useQueryClient();
@@ -512,13 +526,14 @@ export interface PledgeMoneyArgs {
   amount: number;
   note?: string;
   workAreaId?: string;
+  seasonId?: string;
 }
 
 export function usePledgeMoney(volunteerId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ amount, note, workAreaId }: PledgeMoneyArgs) =>
-      pledgeMoney(amount, note, workAreaId),
+    mutationFn: ({ amount, note, workAreaId, seasonId }: PledgeMoneyArgs) =>
+      pledgeMoney(amount, note, workAreaId, seasonId),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.contributions(volunteerId) });
       void qc.invalidateQueries({ queryKey: keys.recognition(volunteerId) });

@@ -56,6 +56,7 @@ import {
   pledgeMaterialReal,
   pledgeMoneyReal,
   replaceAvailabilityReal,
+  seasonsReal,
   replaceSkillsReal,
   requestAttendanceCorrectionReal,
   requestCheckInReal,
@@ -192,9 +193,16 @@ export async function listSkills(): Promise<Skill[]> {
   return skillsReal();
 }
 
-/** Khu vực công tác của mùa đang chạy (BE không có endpoint `/areas` phẳng). */
-export async function listAreas(): Promise<WorkArea[]> {
-  return listAreasReal();
+export type { SeasonOption } from './real';
+
+/** Mọi mùa của giáo xứ (mới nhất trước) — nguồn cho bộ chọn mùa trên app. */
+export async function listSeasons(): Promise<import('./real').SeasonOption[]> {
+  return seasonsReal();
+}
+
+/** Khu vực công tác của mùa đã chọn (mặc định: mùa đang làm việc). */
+export async function listAreas(seasonId?: string): Promise<WorkArea[]> {
+  return listAreasReal(seasonId);
 }
 
 /** Nhiệm vụ của một khu vực — `GET /work-areas/{id}/tasks`. */
@@ -207,9 +215,9 @@ export async function listMaterials() {
   return materialsReal();
 }
 
-/** Nhiệm vụ liên quan tới 1 TNV: `GET /api/v1/users/me/tasks`. */
-export async function listMyTasks(_volunteerId: string): Promise<Task[]> {
-  return myTasksReal();
+/** Nhiệm vụ liên quan tới 1 TNV trong mùa đã chọn: `GET /api/v1/users/me/tasks`. */
+export async function listMyTasks(_volunteerId: string, seasonId?: string): Promise<Task[]> {
+  return myTasksReal(seasonId);
 }
 
 /** Chi tiết nhiệm vụ: `GET /api/v1/tasks/{id}`. */
@@ -247,8 +255,12 @@ export async function submitMaterialReport(
 // ── Đăng ký tình nguyện ─────────────────────────────────────────────────────
 // Task đang tuyển: BE trả `OPEN` theo từng khu vực và đã loại các task TNV có
 // phân công/đơn đăng ký (`GET /users/me/assignments`).
-export async function listOpenTasks(_volunteerId: string, communityId?: string): Promise<Task[]> {
-  return openTasksReal(communityId);
+export async function listOpenTasks(
+  _volunteerId: string,
+  communityId?: string,
+  seasonId?: string,
+): Promise<Task[]> {
+  return openTasksReal(communityId, seasonId);
 }
 
 /** `TaskApplicationDto` của BE → `VolunteerReg` của app. */
@@ -427,9 +439,9 @@ export async function getFileContentDataUrl(fileId: string): Promise<string | nu
 }
 
 // ── Giờ đóng góp ─────────────────────────────────────────────────────────────
-/** Lịch sử giờ đóng góp: `GET /api/v1/users/me/attendance`. */
-export async function listMyTimesheets(_volunteerId: string): Promise<Timesheet[]> {
-  return myAttendanceReal();
+/** Lịch sử giờ đóng góp của mùa đã chọn: `GET /api/v1/users/me/attendance`. */
+export async function listMyTimesheets(_volunteerId: string, seasonId?: string): Promise<Timesheet[]> {
+  return myAttendanceReal(seasonId);
 }
 
 /**
@@ -577,22 +589,22 @@ export interface Recognition {
   contributions: number;
 }
 
-/** Điểm & số đóng góp được ghi nhận: `GET /users/me/recognition`. */
-export async function getMyRecognition(): Promise<Recognition> {
-  const summary = await myRecognitionReal();
+/** Điểm & số đóng góp của mùa đã chọn: `GET /users/me/recognition`. */
+export async function getMyRecognition(seasonId?: string): Promise<Recognition> {
+  const summary = await myRecognitionReal(seasonId);
   return { totalPoints: summary.totalPoints, contributions: summary.contributions };
 }
 
 // ── Đóng góp / quyên góp ─────────────────────────────────────────────────────
-/** Các pledge của chính mình: `GET /users/me/contributions`. */
-export async function listMyContributions(): Promise<MyContribution[]> {
-  return myContributionsReal();
+/** Các pledge của chính mình trong mùa đã chọn: `GET /users/me/contributions`. */
+export async function listMyContributions(seasonId?: string): Promise<MyContribution[]> {
+  return myContributionsReal(seasonId);
 }
 
-/** Vật tư còn thiếu của mùa đang chạy (gợi ý khi cam kết quyên góp). */
-export async function listContributionNeeds(): Promise<ContributionNeed[]> {
-  const season = await activeSeasonReal();
-  return season ? contributionNeedsReal(season.id) : [];
+/** Vật tư còn thiếu của mùa đã chọn (gợi ý khi cam kết quyên góp). */
+export async function listContributionNeeds(seasonId?: string): Promise<ContributionNeed[]> {
+  const id = seasonId ?? (await activeSeasonReal())?.id;
+  return id ? contributionNeedsReal(id) : [];
 }
 
 /** Một đợt kêu gọi quyên góp vật tư đã phát hành (BE `support-requests` type MATERIAL_DONATION). */
@@ -607,8 +619,8 @@ export interface MaterialAppeal {
  * Đợt kêu gọi vật tư ĐÃ PHÁT HÀNH của giáo xứ (03/12/2026): TNV chỉ được cam kết vật tư theo các đợt này,
  * không còn tự chọn "vật tư còn thiếu" — luật BE `PLEDGE_APPEAL_*`.
  */
-export async function listMaterialAppeals(): Promise<MaterialAppeal[]> {
-  const rows = await supportRequestsReal();
+export async function listMaterialAppeals(seasonId?: string): Promise<MaterialAppeal[]> {
+  const rows = await supportRequestsReal(seasonId);
   return rows
     .filter((row) => (row.supportType ?? '').toUpperCase() === 'MATERIAL_DONATION')
     .filter((row) => ['PUBLISHED', 'PARTIALLY_FULFILLED'].includes((row.status ?? '').toUpperCase()))
@@ -644,10 +656,11 @@ export async function pledgeMoney(
   amount: number,
   note?: string,
   workAreaId?: string,
+  seasonId?: string,
 ): Promise<MyContribution> {
-  const season = await activeSeasonReal();
-  if (!season) throw new Error('NOT_FOUND');
-  return pledgeMoneyReal(season.id, amount, workAreaId, note);
+  const id = seasonId ?? (await activeSeasonReal())?.id;
+  if (!id) throw new Error('NOT_FOUND');
+  return pledgeMoneyReal(id, amount, workAreaId, note);
 }
 
 /** Đăng ký cho mượn dụng cụ: `POST /loan-offers`. */
@@ -661,10 +674,12 @@ export async function offerLoanItem(input: {
   description?: string;
   initialCondition?: string;
   workAreaId?: string;
+  seasonId?: string;
 }): Promise<void> {
-  const season = await activeSeasonReal();
-  if (!season) throw new Error('NOT_FOUND');
-  await offerLoanReal({ ...input, seasonId: season.id });
+  const id = input.seasonId ?? (await activeSeasonReal())?.id;
+  if (!id) throw new Error('NOT_FOUND');
+  const { seasonId: _ignored, ...rest } = input;
+  await offerLoanReal({ ...rest, seasonId: id });
 }
 
 // ── Mua khẩn cấp khi đang làm việc (Resource) ──────────────────────────────

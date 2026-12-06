@@ -10,8 +10,10 @@ import { Card } from '../../../components/Card';
 import { Button } from '../../../components/Button';
 import { Avatar } from '../../../components/Avatar';
 import { ScreenHeader } from '../../../components/ScreenHeader';
+import { SeasonPicker } from '../../../components/SeasonPicker';
 import { useAuth } from '../../../auth/AuthContext';
 import { useMyRecognition, useMyTimesheets } from '../../../api/hooks';
+import { useSeason } from '../../season/SeasonContext';
 import { colors, radius, spacing } from '../../../theme/tokens';
 import type { ProfileStackParamList } from '../../../navigation/types';
 
@@ -24,8 +26,9 @@ export function ProfileViewScreen() {
   const { user, signOut } = useAuth();
   const navigation = useNavigation<Nav>();
   const volunteerId = user?.id ?? '';
-  const { data: timesheets = [] } = useMyTimesheets(volunteerId);
-  const { data: recognition } = useMyRecognition(volunteerId);
+  const { seasonId } = useSeason();
+  const { data: timesheets = [] } = useMyTimesheets(volunteerId, seasonId);
+  const { data: recognition } = useMyRecognition(volunteerId, seasonId);
 
   if (!user) return null;
 
@@ -48,6 +51,8 @@ export function ProfileViewScreen() {
     <Screen>
       <ScrollView contentContainerStyle={styles.scroll}>
         <ScreenHeader title={t('profile.title')} sub={t('app.role.volunteer')} />
+
+        <SeasonPicker />
 
         {/* Thẻ nhận diện: avatar + tên + email */}
         <Card style={[styles.card, styles.idCard]}>
