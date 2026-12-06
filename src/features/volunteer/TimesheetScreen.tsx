@@ -52,6 +52,20 @@ export function TimesheetScreen() {
   const { data: attendanceRequests = [] } = requestsQuery;
   const historyQuery = useMyAttendanceHistory(volunteerId);
   const { data: requestHistory = [] } = historyQuery;
+  // Đơn vào ca không có tham số mùa ở BE → chỉ giữ đơn thuộc việc của mùa đang làm việc
+  // (danh sách việc đã được lọc theo mùa ở tầng API).
+  const seasonAssignmentIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const task of tasks) {
+      for (const row of task.assignments ?? []) {
+        if (row.assignmentId) ids.add(row.assignmentId);
+      }
+    }
+    return ids;
+  }, [tasks]);
+  const seasonRequestHistory = seasonAssignmentIds.size
+    ? requestHistory.filter((row) => seasonAssignmentIds.has(row.assignmentId))
+    : [];
   const cancelRequest = useCancelAttendanceRequest(volunteerId);
   const correction = useRequestCorrection(volunteerId);
   const refresh = useRefreshControl([
@@ -228,10 +242,10 @@ export function TimesheetScreen() {
               actionLabel={t('common.retry')}
               onAction={() => void historyQuery.refetch()}
             />
-          ) : requestHistory.length === 0 ? (
+          ) : seasonRequestHistory.length === 0 ? (
             <AppText variant="sub">{t('timesheets.requestsEmpty')}</AppText>
           ) : (
-            requestHistory.slice(0, 5).map((row) => (
+            seasonRequestHistory.slice(0, 5).map((row) => (
               <View key={row.id} style={styles.requestRow}>
                 <View style={styles.flex1}>
                   <AppText variant="sub">{viDate(row.requestedAt)}</AppText>

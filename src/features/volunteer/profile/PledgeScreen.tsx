@@ -13,6 +13,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { useToast } from '../../../components/Toast';
 import { useAuth } from '../../../auth/AuthContext';
 import { ApiError } from '../../../api';
+import { round1 } from '../../../lib/format';
 import {
   useAreas,
   useMaterialAppeals,
@@ -151,7 +152,7 @@ export function PledgeScreen() {
                       key={m.materialId}
                       onPress={() => {
                         setMaterialId(m.materialId);
-                        setQuantity(String(m.requiredQuantity));
+                        setQuantity(String(round1(m.requiredQuantity)));
                         setError(null);
                       }}
                       style={[styles.needRow, on ? styles.needRowOn : null]}
@@ -159,7 +160,7 @@ export function PledgeScreen() {
                       <AppText variant="h2">{materialName(m.materialId)}</AppText>
                       <AppText variant="sub">
                         {t('pledge.appealNeed', {
-                          qty: m.requiredQuantity,
+                          qty: round1(m.requiredQuantity),
                           unit: materialUnit(m.materialId),
                         })}
                       </AppText>

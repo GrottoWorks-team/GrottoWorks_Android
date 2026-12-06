@@ -10,7 +10,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { StatusTag } from '../../../components/StatusTag';
 import { useAuth } from '../../../auth/AuthContext';
 import { useMyContributions } from '../../../api/hooks';
-import { vnd } from '../../../lib/format';
+import { round1, vnd } from '../../../lib/format';
 import { colors, spacing } from '../../../theme/tokens';
 
 export function MyContributionsScreen() {
@@ -55,11 +55,11 @@ export function MyContributionsScreen() {
                   {line.materialName}:{' '}
                   {line.pledgedQuantity != null
                     ? t('contrib.qtyPledged', {
-                        qty: line.pledgedQuantity,
+                        qty: round1(line.pledgedQuantity),
                         unit: line.unit,
                       })
                     : ''}{' '}
-                  {t('contrib.qtyReceived', { qty: line.receivedQuantity, unit: line.unit })}
+                  {t('contrib.qtyReceived', { qty: round1(line.receivedQuantity), unit: line.unit })}
                 </AppText>
               ))}
 

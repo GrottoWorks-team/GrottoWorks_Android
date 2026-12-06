@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { User } from '../types';
-import { login as apiLogin } from '../api';
+import { login as apiLogin, resetCurrentSeasonCache } from '../api';
 import { clearTokens, setUnauthorizedHandler } from '../api/client';
 import { clearOutbox } from '../lib/outbox';
 
@@ -48,6 +48,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(async (email: string, password: string) => {
     setSigningIn(true);
     try {
+      // Tài khoản mới có thể thuộc giáo xứ khác → bỏ cache mùa của phiên trước.
+      resetCurrentSeasonCache();
       const u = await apiLogin(email, password);
       // Nghiệp vụ §4.6: app mobile chỉ dành cho tình nguyện viên.
       if (u.role !== 'VOLUNTEER') {
@@ -63,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     setUserState(null);
+    resetCurrentSeasonCache();
     // Xoá cả token BE → lần đăng nhập sau bắt đầu lại từ đầu.
     await clearTokens();
     await AsyncStorage.removeItem(SESSION_KEY);

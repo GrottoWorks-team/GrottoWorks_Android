@@ -94,6 +94,8 @@ import type {
 import { assignmentStatus } from '../types';
 
 export { ApiError, API_BASE } from './client';
+/** Đăng nhập/đăng xuất đổi giáo xứ → bỏ cache mùa đang làm việc của phiên trước. */
+export { resetCurrentSeasonCache } from './real';
 
 /**
  * App luôn chạy với BE thật (không còn chế độ offline). Giữ hàm để các màn

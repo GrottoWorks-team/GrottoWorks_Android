@@ -4,6 +4,11 @@ export const MISSING = '—';
 
 const VN_LOCALE = 'vi-VN';
 
+/** Làm tròn 1 chữ số thập phân — dùng cho mọi số lượng/giờ hiển thị trên app. */
+export function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
 /** Số hợp lệ để hiển thị (loại null/undefined/NaN/Infinity). */
 export function isNum(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
@@ -25,7 +30,7 @@ export function formatVnd(value: number | null | undefined): string {
 export function formatQuantity(
   value: number | null | undefined,
   unit?: string | null,
-  digits = 2,
+  digits = 1,
 ): string {
   if (!isNum(value)) return MISSING;
   const safe = value < 0 ? 0 : value;
@@ -33,7 +38,7 @@ export function formatQuantity(
   return unit ? `${text} ${unit}` : text;
 }
 
-export function formatPercent(value: number | null | undefined, digits = 0): string {
+export function formatPercent(value: number | null | undefined, digits = 1): string {
   if (!isNum(value)) return MISSING;
   return `${nf(digits).format(value)}%`;
 }

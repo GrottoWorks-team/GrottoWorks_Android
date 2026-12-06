@@ -426,20 +426,46 @@ export async function communitiesReal(parishId: string): Promise<CommunityOption
 }
 
 /**
- * Mùa đang chạy: dữ liệu demo có thể có nhiều mùa ACTIVE → ưu tiên mùa đang
- * diễn ra hôm nay, sau đó mùa ACTIVE mới nhất, cuối cùng là mùa đầu tiên.
+ * Mùa đang làm việc của app: ưu tiên mùa ACTIVE đang diễn ra hôm nay, sau đó
+ * mùa ACTIVE mới nhất, cuối cùng là mùa COMPLETED gần nhất (TNV vẫn xem được
+ * dữ liệu mùa vừa kết thúc). Mọi màn dữ liệu phải lọc theo mùa này — trước đây
+ * app hiển thị lẫn dữ liệu của tất cả các mùa.
  */
 export async function activeSeasonReal(): Promise<SeasonDto | undefined> {
   const seasons = await http<SeasonDto[]>('/seasons?size=100');
+  const byYearDesc = [...seasons].sort((a, b) => (b.seasonYear ?? 0) - (a.seasonYear ?? 0));
   const now = Date.now();
-  const active = seasons.filter((s) => s.status === 'ACTIVE');
-  return (
-    active.find(
-      (s) => new Date(s.startDate).getTime() <= now && now <= new Date(s.endDate).getTime(),
-    ) ??
-    active[0] ??
-    seasons[0]
+  const active = byYearDesc.filter((s) => (s.status ?? '').toUpperCase() === 'ACTIVE');
+  const running = active.find(
+    (s) => new Date(s.startDate).getTime() <= now && now <= new Date(s.endDate).getTime(),
   );
+  if (running) return running;
+  if (active.length > 0) return active[0];
+  return (
+    byYearDesc.find((s) => (s.status ?? '').toUpperCase() === 'COMPLETED') ?? byYearDesc[0]
+  );
+}
+
+// Mùa đang chọn được đọc 1 lần/phiên rồi dùng chung cho mọi endpoint lọc theo mùa
+// (tasks/attendance/contributions/recognition/support-requests).
+let currentSeasonPromise: Promise<string | undefined> | null = null;
+
+/** Id mùa đang làm việc — cache trong phiên, tự xoá cache khi lỗi mạng. */
+export function currentSeasonIdReal(): Promise<string | undefined> {
+  if (!currentSeasonPromise) {
+    currentSeasonPromise = activeSeasonReal()
+      .then((season) => season?.id)
+      .catch(() => {
+        currentSeasonPromise = null;
+        return undefined;
+      });
+  }
+  return currentSeasonPromise;
+}
+
+/** Đăng nhập/đăng xuất đổi giáo xứ → bỏ cache mùa của phiên trước. */
+export function resetCurrentSeasonCache(): void {
+  currentSeasonPromise = null;
 }
 
 /** Khu vực công tác của mùa đang chạy (BE không có endpoint /areas phẳng). */
@@ -632,12 +658,17 @@ export async function myApplicationsReal(): Promise<TaskApplicationDto[]> {
   return await http<TaskApplicationDto[]>('/users/me/applications');
 }
 
-/** GET /api/v1/users/me/tasks — nhiệm vụ BE đã gắn cho TNV đang đăng nhập. */
+/**
+ * GET /api/v1/users/me/tasks — nhiệm vụ BE đã gắn cho TNV đang đăng nhập.
+ * Lọc theo mùa đang làm việc (`seasonId`) để không hiển thị lẫn việc của các mùa trước.
+ */
 export async function myTasksReal(): Promise<Task[]> {
-  const [dtos, mine] = await Promise.all([
-    http<TaskDto[]>('/users/me/tasks?size=100'),
+  const [seasonId, mine] = await Promise.all([
+    currentSeasonIdReal(),
     myAssignmentsReal().catch(() => [] as AssignmentDto[]),
   ]);
+  const suffix = seasonId ? `&seasonId=${seasonId}` : '';
+  const dtos = await http<TaskDto[]>(`/users/me/tasks?size=100${suffix}`);
   const byTask = new Map(mine.map((row) => [row.taskId, row]));
   return dtos.map((dto) => withMyAssignment(toTask(dto), byTask.get(dto.id)));
 }
@@ -743,9 +774,16 @@ export async function openTasksReal(communityId?: string): Promise<Task[]> {
   return [...new Map(open.map((task) => [task.id, task])).values()];
 }
 
-/** Yêu cầu hỗ trợ trong giáo xứ: `GET /support-requests?size=100`. */
-export async function supportRequestsReal(): Promise<SupportRequestDto[]> {
-  return await http<SupportRequestDto[]>('/support-requests?size=100&descending=true');
+/**
+ * Yêu cầu hỗ trợ trong giáo xứ: `GET /support-requests?size=100`.
+ * Lọc theo mùa đang làm việc — đợt kêu gọi vật tư/hỗ trợ nhân lực của mùa cũ không còn hiện ra.
+ */
+export async function supportRequestsReal(seasonId?: string): Promise<SupportRequestDto[]> {
+  const id = seasonId ?? (await currentSeasonIdReal());
+  const suffix = id ? `&seasonId=${id}` : '';
+  return await http<SupportRequestDto[]>(
+    `/support-requests?size=100&descending=true${suffix}`,
+  );
 }
 
 /** DTO gốc của task theo khu vực (giữ nguyên `status` trước khi map). */
@@ -772,9 +810,14 @@ export async function applyForTaskReal(taskId: string, note?: string): Promise<V
   };
 }
 
-/** GET /api/v1/users/me/attendance — lịch sử giờ đóng góp của chính TNV. */
+/**
+ * GET /api/v1/users/me/attendance — lịch sử giờ đóng góp của chính TNV.
+ * Lọc theo mùa đang làm việc để tổng giờ/lịch chỉ tính mùa hiện tại.
+ */
 export async function myAttendanceReal(): Promise<Timesheet[]> {
-  const dtos = await http<AttendanceDto[]>('/users/me/attendance?size=100');
+  const seasonId = await currentSeasonIdReal();
+  const suffix = seasonId ? `&seasonId=${seasonId}` : '';
+  const dtos = await http<AttendanceDto[]>(`/users/me/attendance?size=100${suffix}`);
   return dtos
     .map(toTimesheet)
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
@@ -948,9 +991,10 @@ export interface RecognitionSummaryDto {
   contributions: number;
 }
 
-/** GET /api/v1/users/me/recognition — điểm + số đóng góp được ghi nhận. */
+/** GET /api/v1/users/me/recognition — điểm + số đóng góp được ghi nhận (mặc định mùa đang làm việc). */
 export async function myRecognitionReal(seasonId?: string): Promise<RecognitionSummaryDto> {
-  const suffix = seasonId ? `?seasonId=${seasonId}` : '';
+  const id = seasonId ?? (await currentSeasonIdReal());
+  const suffix = id ? `?seasonId=${id}` : '';
   return http<RecognitionSummaryDto>(`/users/me/recognition${suffix}`);
 }
 
@@ -1016,9 +1060,14 @@ export function toMyContribution(dto: DonationDto): MyContribution {
   };
 }
 
-/** GET /api/v1/users/me/contributions — các pledge/đóng góp của chính TNV. */
+/**
+ * GET /api/v1/users/me/contributions — các pledge/đóng góp của chính TNV.
+ * Lọc theo mùa đang làm việc (trước đây trả lẫn pledge của mọi mùa).
+ */
 export async function myContributionsReal(): Promise<MyContribution[]> {
-  const dtos = await http<DonationDto[]>('/users/me/contributions?size=50');
+  const seasonId = await currentSeasonIdReal();
+  const suffix = seasonId ? `&seasonId=${seasonId}` : '';
+  const dtos = await http<DonationDto[]>(`/users/me/contributions?size=50${suffix}`);
   return dtos.map(toMyContribution);
 }
 

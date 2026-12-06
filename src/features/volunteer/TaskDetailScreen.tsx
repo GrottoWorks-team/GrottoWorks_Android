@@ -36,6 +36,7 @@ import {
   useTaskStartEligibility,
 } from '../../api/hooks';
 import { useRefreshControl } from '../../lib/useRefreshControl';
+import { round1 } from '../../lib/format';
 import { colors, radius, spacing } from '../../theme/tokens';
 import type { TasksStackParamList } from '../../navigation/types';
 
@@ -347,7 +348,11 @@ export function TaskDetailScreen() {
   const openMaterialReport = () => {
     const next: Record<string, { remaining: string; damaged: string; lost: string }> = {};
     for (const line of allocationLines) {
-      next[line.id] = { remaining: String(line.allocatedQuantity), damaged: '0', lost: '0' };
+      next[line.id] = {
+        remaining: String(round1(line.allocatedQuantity)),
+        damaged: '0',
+        lost: '0',
+      };
     }
     setReportQuantities(next);
     setReportNote('');
@@ -487,7 +492,7 @@ export function TaskDetailScreen() {
                   <View key={m.id} style={styles.tag}>
                     <AppText variant="sub">
                       {m.name}
-                      {typeof qty === 'number' && qty > 0 ? ` ×${qty} ${m.unit}` : ''}
+                      {typeof qty === 'number' && qty > 0 ? ` ×${round1(qty)} ${m.unit}` : ''}
                     </AppText>
                   </View>
                 );
@@ -660,9 +665,9 @@ export function TaskDetailScreen() {
               <View style={styles.materialReportLines}>
                 {latestMaterialReport.items.map((item) => (
                   <AppText key={item.id} variant="sub">
-                    {item.materialName}: {item.reportedRemainingQuantity}{' '}
-                    {item.unit ?? ''} dư · {item.reportedDamagedQuantity} hỏng ·{' '}
-                    {item.reportedLostQuantity} mất
+                    {item.materialName}: {round1(item.reportedRemainingQuantity)}{' '}
+                    {item.unit ?? ''} dư · {round1(item.reportedDamagedQuantity)} hỏng ·{' '}
+                    {round1(item.reportedLostQuantity)} mất
                   </AppText>
                 ))}
               </View>
@@ -855,7 +860,7 @@ export function TaskDetailScreen() {
                       <AppText variant="label">{line.materialName}</AppText>
                       <AppText variant="sub">
                         {t('tasks.materialReportAllocated', {
-                          qty: line.allocatedQuantity,
+                          qty: round1(line.allocatedQuantity),
                           unit: line.unit ?? '',
                         })}
                       </AppText>
