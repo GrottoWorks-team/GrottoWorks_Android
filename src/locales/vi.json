@@ -428,6 +428,7 @@
   "tasks.progressApproved": "Trưởng khu đã duyệt",
   "tasks.materialReportTitle": "Báo cáo vật tư sau khi làm xong",
   "tasks.materialReportHint": "Khai số vật tư còn dư, hỏng, mất. Trưởng ban vật tư (MO) nghiệm thu rồi nhập phần dư về kho của khu.",
+  "tasks.materialReportDismantleHint": "Việc thu dọn cuối mùa: báo cáo đủ mọi vật tư Ban vật tư đã cấp cho các nhiệm vụ của công trình (kể cả phần thu hồi được).",
   "tasks.materialReportAction": "Báo cáo vật tư",
   "tasks.materialReportEmptyHint": "Việc thu dọn không được cấp vật tư — gửi báo cáo rỗng để xác nhận không còn vật tư thu hồi.",
   "tasks.materialReportAllocated": "Đã cấp {{qty}} {{unit}}",

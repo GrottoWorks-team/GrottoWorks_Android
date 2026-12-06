@@ -428,6 +428,7 @@
   "tasks.progressApproved": "Approved by the area leader",
   "tasks.materialReportTitle": "Material report after the task",
   "tasks.materialReportHint": "Report leftover, damaged and lost materials. The material officer verifies it, then the leftover goes back to the area store.",
+  "tasks.materialReportDismantleHint": "End-of-season clean-up: report every material the material officer allocated to this work area's tasks, including whatever is recovered.",
   "tasks.materialReportAction": "Material report",
   "tasks.materialReportEmptyHint": "Nothing was allocated to this dismantle task — send an empty report to confirm there is no material to recover.",
   "tasks.materialReportAllocated": "Allocated {{qty}} {{unit}}",

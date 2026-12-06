@@ -649,9 +649,11 @@ export function TaskDetailScreen() {
               </AppText>
             ) : (
               <AppText variant="sub">
-                {allocationLines.length > 0
-                  ? t('tasks.materialReportHint')
-                  : t('tasks.materialReportEmptyHint')}
+                {allocationLines.length === 0
+                  ? t('tasks.materialReportEmptyHint')
+                  : allowsEmptyReport
+                    ? t('tasks.materialReportDismantleHint')
+                    : t('tasks.materialReportHint')}
               </AppText>
             )}
             {latestMaterialReport?.items.length ? (
