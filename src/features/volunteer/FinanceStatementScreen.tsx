@@ -52,7 +52,8 @@ export function FinanceStatementScreen() {
               <AppText variant="label">{t('finance.spending')}</AppText>
               <Row label={t('finance.parishPurchase')} value={formatVnd(statement.parishPurchaseCost)} />
               <Row label={t('finance.selfPurchase')} value={formatVnd(statement.selfPurchaseCost)} />
-              <Row label={t('finance.purchaseTotal')} value={formatVnd(statement.purchaseCost)} strong />
+              {/* 07/12/2026: BE giữ `purchaseCost = 0` (yêu cầu bổ sung không gắn tiền) nên không hiện
+                  "tổng chi mua vật tư" nữa — chỉ hiện 2 khoản chi thật, giống web. */}
             </Card>
 
             <Card style={styles.card}>
