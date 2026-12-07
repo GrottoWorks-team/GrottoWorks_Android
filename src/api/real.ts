@@ -953,7 +953,7 @@ export async function myAttendanceRequestsReal(
 // cho Ban phụ trách. Trong lúc làm nhiệm vụ, nếu thiếu vật tư khẩn cấp, TNV được tự
 // mua rồi ghi nhận tại đây (bắt buộc có hoá đơn, tổng tiền < 500.000đ).
 
-/** Biên lai hoàn tiền vật tư đã gửi (`POST /tasks/{taskId}/reimbursements`). */
+/** Biên lai mua khẩn cấp của TNV (`POST /tasks/{taskId}/emergency-purchases`). */
 export interface EmergencyPurchaseReceiptDto {
   id: string;
   workAreaId: string;
@@ -976,8 +976,7 @@ export interface EmergencyPurchaseReceiptDto {
 }
 
 /**
- * POST /api/v1/tasks/{taskId}/reimbursements — trưởng nhóm nhiệm vụ (hoặc TNV được nhận việc) đã tự mua vật tư thiếu,
- * gửi hoá đơn để MO nhập lên hệ thống và Ban hành giáo duyệt chi.
+ * POST /api/v1/tasks/{taskId}/emergency-purchases — TNV được phân công tự mua vật tư thiếu trong lúc làm việc.
  */
 export async function recordEmergencyPurchaseReal(input: {
   taskId: string;
@@ -989,7 +988,7 @@ export async function recordEmergencyPurchaseReal(input: {
   receiptFileIds: string[];
   note?: string;
 }): Promise<EmergencyPurchaseReceiptDto> {
-  return await http<EmergencyPurchaseReceiptDto>(`/tasks/${input.taskId}/reimbursements`, {
+  return await http<EmergencyPurchaseReceiptDto>(`/tasks/${input.taskId}/emergency-purchases`, {
     method: 'POST',
     body: {
       buyerName: input.buyerName.trim(),
