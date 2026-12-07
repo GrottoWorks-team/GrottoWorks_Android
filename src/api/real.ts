@@ -1236,6 +1236,48 @@ export async function updateNotificationPreferencesReal(
   });
 }
 
+// ── Quyết toán mùa đã công bố (Reporting F-RPT-07) ─────────────────────────
+// 07/12/2026: TNV chỉ đọc được bản ĐÃ CÔNG BỐ của giáo xứ. BE trả 404
+// `FINANCE_STATEMENT_NOT_FOUND` khi mùa chưa công bố → coi như "chưa có", không phải lỗi.
+export interface FinanceStatementLineDto {
+  key: string;
+  amount: number;
+  note?: string | null;
+}
+
+export interface FinanceStatementDto {
+  id: string | null;
+  parishId: string;
+  seasonId: string;
+  status: string;
+  isPreview: boolean;
+  moneyIn: number;
+  purchaseCost: number;
+  selfPurchaseCost: number;
+  parishPurchaseCost: number;
+  netAmount: number;
+  fundIncome: number;
+  fundExpense: number;
+  fundBalance: number;
+  lines: FinanceStatementLineDto[];
+  note?: string | null;
+  publishedBy?: string | null;
+  publishedAt?: string | null;
+  version: number;
+}
+
+/** GET /api/v1/seasons/{seasonId}/finance-statement/public — bản giáo xứ đã công bố (null nếu chưa công bố). */
+export async function publishedFinanceStatementReal(
+  seasonId: string,
+): Promise<FinanceStatementDto | null> {
+  try {
+    return await http<FinanceStatementDto>(`/seasons/${seasonId}/finance-statement/public`);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
 // ── Tiến độ + minh chứng (TaskExecution F-TSK-13/14 + file service) ─────────
 export interface ProgressEvidenceDto {
   fileId: string;

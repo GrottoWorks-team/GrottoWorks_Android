@@ -144,6 +144,13 @@ export function ProfileViewScreen() {
               navigation.getParent()?.navigate('Contributions', { screen: 'LoanOffer' })
             }
           />
+          <Button
+            label={t('finance.title')}
+            variant="outline"
+            onPress={() =>
+              navigation.getParent()?.navigate('Contributions', { screen: 'FinanceStatement' })
+            }
+          />
         </Card>
 
         {/* Cài đặt thông báo — BE đã có `users/me/notification-preferences` */}

@@ -99,6 +99,7 @@ export function HomeScreen() {
             { key: 'receipt', icon: 'receipt' as const, onPress: () => navigation.navigate('Tasks', { screen: 'TaskList' }) },
             { key: 'pledge', icon: 'gift' as const, onPress: () => navigation.navigate('Contributions', { screen: 'Pledge' }) },
             { key: 'loan', icon: 'swap-horizontal' as const, onPress: () => navigation.navigate('Contributions', { screen: 'LoanOffer' }) },
+            { key: 'finance', icon: 'document-text' as const, onPress: () => navigation.navigate('Contributions', { screen: 'FinanceStatement' }) },
           ].map((action) => (
             <Pressable
               key={action.key}

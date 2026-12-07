@@ -55,6 +55,7 @@ import {
   openTasksReal,
   pledgeMaterialReal,
   pledgeMoneyReal,
+  publishedFinanceStatementReal,
   replaceAvailabilityReal,
   seasonsReal,
   replaceSkillsReal,
@@ -663,8 +664,21 @@ export async function pledgeMoney(
   return pledgeMoneyReal(id, amount, workAreaId, note);
 }
 
-/** Đăng ký cho mượn dụng cụ: `POST /loan-offers`. */
-export async function offerLoanItem(input: {
+export type { FinanceStatementDto, FinanceStatementLineDto } from './real';
+
+/**
+ * Quyết toán chi thu ĐÃ CÔNG BỐ của mùa (07/12/2026): TNV đọc được bản giáo xứ công bố.
+ * Mùa chưa công bố → `null` (không phải lỗi) để màn hình hiện trạng thái "chưa công bố".
+ */
+export async function getPublishedFinanceStatement(
+  seasonId?: string,
+): Promise<import('./real').FinanceStatementDto | null> {
+  const id = seasonId ?? (await activeSeasonReal())?.id;
+  if (!id) return null;
+  return publishedFinanceStatementReal(id);
+}
+
+/** Đăng ký cho mượn dụng cụ: `POST /loan-offers`. */export async function offerLoanItem(input: {
   ownerName: string;
   ownerPhone?: string;
   ownerAddress?: string;

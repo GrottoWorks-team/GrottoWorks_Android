@@ -10,6 +10,7 @@ import {
   getMyRecognition,
   getMyReg,
   getNotificationPreferences,
+  getPublishedFinanceStatement,
   getTask,
   listAreas,
   listCommunities,
@@ -74,6 +75,7 @@ export const keys = {
   contributionNeeds: ['contributionNeeds'] as const,
   materialAppeals: ['materialAppeals'] as const,
   communities: ['communities'] as const,
+  financeStatement: (seasonId = '') => ['finance-statement', seasonId] as const,
   taskAllocations: (taskId: string) => ['task-allocations', taskId] as const,
   taskMaterialReports: (taskId: string) => ['material-reports', taskId] as const,
 };
@@ -142,6 +144,15 @@ export const useContributionNeeds = (seasonId = '') =>
     queryKey: [...keys.contributionNeeds, seasonId] as const,
     queryFn: () => listContributionNeeds(seasonId || undefined),
     enabled: Boolean(seasonId),
+  });
+
+/** Quyết toán mùa đã công bố (null = mùa chưa công bố) — mọi thành viên đọc được. */
+export const usePublishedFinanceStatement = (seasonId = '') =>
+  useQuery({
+    queryKey: keys.financeStatement(seasonId),
+    queryFn: () => getPublishedFinanceStatement(seasonId || undefined),
+    enabled: Boolean(seasonId),
+    retry: false,
   });
 
 /**

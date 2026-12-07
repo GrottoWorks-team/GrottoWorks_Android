@@ -28,12 +28,15 @@ export type TasksStackParamList = {
   EmergencyPurchase: { taskId: string; taskTitle?: string };
 };
 
-// Stack lồng trong tab Đóng góp: giờ công (màn gốc) → đóng góp của tôi / quyên góp / cho mượn.
+// Stack lồng trong tab Đóng góp: giờ công (màn gốc) → đóng góp của tôi / quyên góp / cho mượn /
+// quyết toán mùa đã công bố.
 export type ContributionsStackParamList = {
   Timesheet: undefined;
   MyContributions: undefined;
   Pledge: undefined;
   LoanOffer: undefined;
+  /** Quyết toán chi thu ĐÃ CÔNG BỐ của giáo xứ (TNV đọc được). */
+  FinanceStatement: undefined;
 };
 
 // Stack lồng trong tab Hồ sơ: xem → chỉnh sửa / cài đặt thông báo.

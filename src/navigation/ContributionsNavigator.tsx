@@ -6,6 +6,7 @@ import { TimesheetScreen } from '../features/volunteer/TimesheetScreen';
 import { MyContributionsScreen } from '../features/volunteer/profile/MyContributionsScreen';
 import { PledgeScreen } from '../features/volunteer/profile/PledgeScreen';
 import { LoanOfferScreen } from '../features/volunteer/profile/LoanOfferScreen';
+import { FinanceStatementScreen } from '../features/volunteer/FinanceStatementScreen';
 import { HeaderBack } from './HeaderBack';
 import { colors } from '../theme/tokens';
 import type { ContributionsStackParamList } from './types';
@@ -42,6 +43,11 @@ export function ContributionsNavigator() {
         name="LoanOffer"
         component={LoanOfferScreen}
         options={{ headerLeft: () => <HeaderBack />, title: t('loan.title') }}
+      />
+      <Stack.Screen
+        name="FinanceStatement"
+        component={FinanceStatementScreen}
+        options={{ headerLeft: () => <HeaderBack />, title: t('finance.title') }}
       />
     </Stack.Navigator>
   );
