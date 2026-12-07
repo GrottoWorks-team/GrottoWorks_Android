@@ -23,7 +23,7 @@ import {
   uploadEmergencyReceipt,
 } from '../../api';
 import { useRecordEmergencyPurchase, useTask, useTaskMaterials } from '../../api/hooks';
-import { formatVnd } from '../../lib/format';
+import { formatVnd, parseMoneyDigits } from '../../lib/format';
 import { colors, radius, spacing } from '../../theme/tokens';
 import type { TasksStackParamList } from '../../navigation/types';
 
@@ -94,7 +94,8 @@ export function EmergencyPurchaseScreen() {
 
   const total = lines.reduce((sum, row) => {
     const qty = Number(row.quantity.replace(',', '.'));
-    const price = Number(row.unitPrice.replace(/[.,\s]/g, ''));
+    // Đơn giá chỉ nhận số nguyên (10.5 / -5 / chữ → NaN), không tự đổi thành 105/5.
+    const price = parseMoneyDigits(row.unitPrice) ?? Number.NaN;
     return sum + (Number.isFinite(qty) && Number.isFinite(price) ? qty * price : 0);
   }, 0);
 
@@ -109,7 +110,7 @@ export function EmergencyPurchaseScreen() {
     const items = lines.map((row) => ({
       materialId: row.materialId,
       quantity: Number(row.quantity.replace(',', '.')),
-      unitPrice: Number(row.unitPrice.replace(/[.,\s]/g, '')),
+      unitPrice: parseMoneyDigits(row.unitPrice) ?? Number.NaN,
     }));
     if (items.some((item) => !Number.isFinite(item.quantity) || item.quantity <= 0)) {
       return setError(t('emergency.quantityInvalid'));

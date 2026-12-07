@@ -26,6 +26,15 @@ export function formatVnd(value: number | null | undefined): string {
   return `${nf(0).format(value)} ₫`;
 }
 
+/**
+ * Chuỗi người dùng nhập cho tiền → số nguyên ≥ 0; trống/chữ/số thập phân/số âm → null.
+ * VNĐ không có phần lẻ: `10.5` hay `-5` phải bị chặn, không được tự đổi thành 105/5.
+ */
+export function parseMoneyDigits(raw: string | null | undefined): number | null {
+  const text = (raw ?? '').trim();
+  return /^\d+$/.test(text) ? Number(text) : null;
+}
+
 /** Số lượng kèm đơn vị; số âm (dữ liệu sai) hiện 0; thiếu dữ liệu → '—'. */
 export function formatQuantity(
   value: number | null | undefined,

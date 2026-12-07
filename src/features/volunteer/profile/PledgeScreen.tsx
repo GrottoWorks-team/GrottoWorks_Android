@@ -14,7 +14,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { useToast } from '../../../components/Toast';
 import { useAuth } from '../../../auth/AuthContext';
 import { ApiError } from '../../../api';
-import { round1 } from '../../../lib/format';
+import { formatVnd, parseMoneyDigits, round1 } from '../../../lib/format';
 import { useSeason } from '../../season/SeasonContext';
 import {
   useAreas,
@@ -71,8 +71,9 @@ export function PledgeScreen() {
           ...(note.trim() ? { note: note.trim() } : {}),
         });
       } else {
-        const value = Number(amount.replace(/[.,\s]/g, ''));
-        if (!Number.isFinite(value) || value <= 0) return setError(t('pledge.qtyInvalid'));
+        // Tiền cam kết: chỉ chữ số, > 0 (10.5 / -5 / chữ → lỗi, không tự đổi thành 105/5).
+        const value = parseMoneyDigits(amount);
+        if (value == null || value <= 0) return setError(t('pledge.qtyInvalid'));
         await pledgeMoney.mutateAsync({
           amount: value,
           seasonId,
@@ -205,6 +206,9 @@ export function PledgeScreen() {
               placeholderTextColor={colors.faint}
               style={styles.input}
             />
+            {parseMoneyDigits(amount) != null ? (
+              <AppText variant="sub">{`= ${formatVnd(Number(amount))}`}</AppText>
+            ) : null}
             <AppText variant="sub">{t('pledge.amountHint')}</AppText>
           </Card>
         )}
