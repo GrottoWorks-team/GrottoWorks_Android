@@ -208,6 +208,8 @@ export interface AllocationItemDto {
   materialName: string;
   unit?: string | null;
   allocatedQuantity: number;
+  /** 08/12/2026: số còn thực sự ở hiện trường (trần báo cáo) — việc thu dọn nhỏ hơn số đã cấp. */
+  reportableQuantity?: number;
 }
 
 /** Phiếu cấp phát vật tư của một khu — `GET /api/v1/material-allocations?taskId=…`. */
@@ -229,6 +231,8 @@ export interface TaskAllocationLineDto {
   materialName: string;
   unit: string;
   allocatedQuantity: number;
+  /** 08/12/2026: số còn ở hiện trường để đối chiếu — trần của còn dư + hỏng + mất. */
+  reportableQuantity?: number;
 }
 
 /** Báo cáo vật tư TNV nộp sau khi việc xong (`TaskMaterialReportDto`). */
@@ -239,6 +243,8 @@ export interface TaskMaterialReportItemDto {
   materialName: string;
   unit?: string | null;
   allocatedQuantity: number;
+  /** 08/12/2026: số còn ở hiện trường (trần báo cáo) — dùng để hiển thị/kiểm tra lại. */
+  reportableQuantity?: number;
   reportedRemainingQuantity: number;
   reportedDamagedQuantity: number;
   reportedLostQuantity: number;
@@ -287,6 +293,7 @@ export async function taskAllocationsReal(taskId: string): Promise<AllocationDto
         materialName: line.materialName,
         unit: line.unit,
         allocatedQuantity: line.allocatedQuantity,
+        reportableQuantity: line.reportableQuantity ?? line.allocatedQuantity,
       })),
     },
   ];

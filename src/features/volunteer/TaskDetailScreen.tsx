@@ -347,11 +347,18 @@ export function TaskDetailScreen() {
   // Việc thu dọn không được cấp vật tư vẫn phải gửi báo cáo rỗng (BE allowEmpty).
   const allowsEmptyReport = task.taskType === 'DISMANTLE';
 
+  // 08/12/2026: trần báo cáo của mỗi dòng = số còn thực sự ở hiện trường (`reportableQuantity` do BE tính, đã trừ
+  // phần dư mà nhiệm vụ xây dựng trả về kho). Dòng cũ/không có số này thì lấy số đã cấp.
+  const reportableOf = (line: { allocatedQuantity: number; reportableQuantity?: number }) =>
+    line.reportableQuantity ?? line.allocatedQuantity;
+
   const openMaterialReport = () => {
     const next: Record<string, { remaining: string; damaged: string; lost: string }> = {};
     for (const line of allocationLines) {
       next[line.id] = {
-        remaining: String(round1(line.allocatedQuantity)),
+        // 08/12/2026: mặc định là số CÒN Ở HIỆN TRƯỜNG (`reportableQuantity`), không phải số đã cấp — việc xây dựng
+        // đã trả dư thì bao nhiêu đó không còn trên công trình để thu dọn.
+        remaining: String(round1(reportableOf(line))),
         damaged: '0',
         lost: '0',
       };
@@ -372,6 +379,11 @@ export function TaskDetailScreen() {
       const lost = Number(draft.lost.replace(',', '.'));
       if ([remaining, damaged, lost].some((value) => !Number.isFinite(value) || value < 0)) {
         setReportError(t('tasks.materialReportQuantityInvalid'));
+        return;
+      }
+      // 08/12/2026: dư + hỏng + mất không được vượt phần còn ở hiện trường (BE cũng chặn).
+      if (remaining + damaged + lost > reportableOf(line)) {
+        setReportError(t('tasks.materialReportQuantityTooLarge'));
         return;
       }
       items.push({
@@ -865,6 +877,12 @@ export function TaskDetailScreen() {
                           qty: round1(line.allocatedQuantity),
                           unit: line.unit ?? '',
                         })}
+                        {reportableOf(line) !== line.allocatedQuantity
+                          ? ` · ${t('tasks.materialReportOnSite', {
+                              qty: round1(reportableOf(line)),
+                              unit: line.unit ?? '',
+                            })}`
+                          : ''}
                       </AppText>
                       <View style={styles.materialReportInputs}>
                         {(
