@@ -43,7 +43,6 @@ export function ProfileEditScreen() {
   const [name, setName] = useState(user?.name ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [introduction, setIntroduction] = useState(user?.introduction ?? '');
-  const [communityId, setCommunityId] = useState(user?.communityId ?? '');
   const [skills, setSkills] = useState<string[]>(user?.skills ?? []);
   // 26/11/2026: cấp bậc từng kỹ năng — BE lưu skill_level; thiếu thì BE tính là BASIC.
   const [levels, setLevels] = useState<Record<string, SkillLevelName>>(user?.skillLevels ?? {});
@@ -100,7 +99,6 @@ export function ProfileEditScreen() {
         name: name.trim(),
         phone: phone.trim(),
         introduction: introduction.trim(),
-        ...(communityId ? { communityId } : {}),
         // Chỉ gửi khi danh mục kỹ năng có dữ liệu, tránh xoá trắng kỹ năng trên BE.
         ...(catalog.length > 0 ? { declaredSkills, skillIds } : {}),
         skills,
@@ -113,14 +111,13 @@ export function ProfileEditScreen() {
       toast(t('profile.saved'));
       navigation.goBack();
     } catch (err) {
-      // BE yêu cầu phải có cộng đoàn trước khi lưu thông tin chi tiết TNV.
       const code =
         err instanceof ApiError && err.body && typeof err.body === 'object'
           ? (err.body as { code?: string }).code
           : undefined;
       toast(
-        code === 'PROFILE_COMMUNITY_REQUIRED'
-          ? t('profile.communityRequired')
+        code === 'USER_MEMBERSHIP_ADMIN_REQUIRED' || code === 'PROFILE_COMMUNITY_REQUIRED'
+          ? t('profile.membershipManaged')
           : t('common.error'),
         'alert',
       );
@@ -176,27 +173,8 @@ export function ProfileEditScreen() {
 
         <Card style={styles.card}>
           <AppText variant="label">{t('profile.community')}</AppText>
-          <AppText variant="sub">{t('profile.communityHint')}</AppText>
-          <View style={styles.chips}>
-            {communities.length === 0 ? (
-              <AppText variant="sub">{t('profile.noCommunities')}</AppText>
-            ) : (
-              communities.map((c) => {
-                const on = c.id === communityId;
-                return (
-                  <Pressable
-                    key={c.id}
-                    onPress={() => setCommunityId(on ? '' : c.id)}
-                    style={[styles.chip, on ? styles.chipOn : null]}
-                  >
-                    <AppText variant="sub" color={on ? '#FFFFFF' : colors.ink}>
-                      {c.name}
-                    </AppText>
-                  </Pressable>
-                );
-              })
-            )}
-          </View>
+          <AppText>{communities.find(c => c.id === user.communityId)?.name ?? t(user.communityId ? 'profile.communityUnavailable' : 'profile.parishUnit')}</AppText>
+          <AppText variant="sub">{t('profile.membershipManaged')}</AppText>
         </Card>
 
         <Card style={styles.card}>
