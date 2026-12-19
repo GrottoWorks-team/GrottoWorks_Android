@@ -623,5 +623,8 @@
   "timesheets.noReason": "không có lý do",
   "notifications.loadError": "Không tải được thông báo",
   "notifications.emptyHint": "Phân công, đăng ký và việc cần bạn xử lý sẽ hiện ở đây.",
-  "tasks.startEligibilityChecking": "Đang kiểm tra điều kiện bắt đầu. Vui lòng chờ trong giây lát."
+  "tasks.startEligibilityChecking": "Đang kiểm tra điều kiện bắt đầu. Vui lòng chờ trong giây lát.",
+  "profile.membershipManaged": "Liên hệ quản trị viên để chuyển đơn vị.",
+  "profile.parishUnit": "Trực thuộc giáo xứ",
+  "profile.communityUnavailable": "Chưa tải được tên giáo họ"
 }

@@ -144,7 +144,6 @@ export interface ProfilePatch {
   name?: string;
   phone?: string;
   introduction?: string;
-  communityId?: string;
   /** Id kỹ năng trong danh mục BE (`GET /skills`) — chỉ dùng khi không có `declaredSkills`. */
   skillIds?: string[];
   /** 26/11/2026: kỹ năng + cấp bậc gửi BE (`{ skills: [...] }`). */
@@ -156,7 +155,7 @@ export interface ProfilePatch {
   availability?: AvailabilitySlot[];
 }
 
-/** Cộng đoàn thuộc giáo xứ của TNV (để khai báo hồ sơ). */
+/** Cộng đoàn thuộc giáo xứ của TNV (tra cứu tên đơn vị do quản trị viên quản lý). */
 export async function listCommunities(): Promise<CommunityOption[]> {
   const me = await currentUser();
   return me.parishId ? communitiesReal(me.parishId) : [];
@@ -168,7 +167,6 @@ export async function updateUser(_id: string, patch: ProfilePatch): Promise<User
     ...(patch.name !== undefined ? { name: patch.name } : {}),
     ...(patch.phone !== undefined ? { phone: patch.phone } : {}),
     ...(patch.introduction !== undefined ? { introduction: patch.introduction } : {}),
-    ...(patch.communityId !== undefined ? { communityId: patch.communityId } : {}),
   });
   if (patch.declaredSkills && patch.declaredSkills.length > 0) {
     await replaceSkillsReal(patch.declaredSkills);

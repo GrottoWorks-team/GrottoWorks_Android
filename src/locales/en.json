@@ -623,5 +623,8 @@
   "timesheets.noReason": "no reason given",
   "notifications.loadError": "Could not load notifications",
   "notifications.emptyHint": "Assignments, registrations and tasks needing you will appear here.",
-  "tasks.startEligibilityChecking": "Checking start conditions. Please wait a moment."
+  "tasks.startEligibilityChecking": "Checking start conditions. Please wait a moment.",
+  "profile.membershipManaged": "Contact an administrator to change your unit.",
+  "profile.parishUnit": "Parish unit",
+  "profile.communityUnavailable": "Community name unavailable"
 }

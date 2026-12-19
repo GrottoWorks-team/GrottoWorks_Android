@@ -368,19 +368,18 @@ export async function currentUser(): Promise<User> {
 }
 
 /**
- * PATCH /api/v1/users/me — BE nhận displayName/phone/introduction/communityId.
+ * PATCH /api/v1/users/me — chỉ sửa tên, điện thoại và giới thiệu cá nhân.
+ * Đơn vị do ADMIN quản lý; luôn loại khỏi payload, kể cả dữ liệu client cũ.
  * Kỹ năng và lịch rảnh có endpoint riêng (PUT bên dưới).
  */
-export async function updateProfileReal(patch: Partial<User>): Promise<User> {
+export async function updateProfileReal(patch: Partial<Pick<User, 'name' | 'phone' | 'introduction' | 'skills'>>): Promise<User> {
   const body: Record<string, unknown> = {};
   if (patch.name !== undefined) body.displayName = patch.name;
   if (patch.phone !== undefined) body.phone = patch.phone;
-  // BE coi `introduction` là "thông tin chi tiết TNV" (bắt buộc có cộng đoàn)
-  // → chỉ gửi khi thực sự có nội dung, tránh 422 khi người dùng để trống.
+  // Hồ sơ cấp giáo xứ (communityId null) cũng có thể có phần giới thiệu.
   if (patch.introduction !== undefined && patch.introduction.trim()) {
     body.introduction = patch.introduction.trim();
   }
-  if (patch.communityId !== undefined) body.communityId = patch.communityId;
 
   const dto =
     Object.keys(body).length > 0
