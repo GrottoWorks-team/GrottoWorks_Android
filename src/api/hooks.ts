@@ -1,3 +1,5 @@
+import { useIsFocused } from '@react-navigation/native';
+import { useAuth } from '../auth/AuthContext';
 // React Query hooks cho mobile — đồng bộ pattern với webapp (queryKey + invalidate).
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -51,7 +53,7 @@ import type {
   ProfilePatch,
   SubmitMaterialReportLine,
 } from '../api';
-import { ApiError } from './client';
+import { ApiError, http } from './client';
 import { subscribeOutbox, type OutboxItem } from '../lib/outbox';
 import type { Timesheet } from '../types';
 
@@ -158,15 +160,18 @@ export function useRecordEmergencyPurchase(taskId: string) {
   });
 }
 
-export const useMyTasks = (volunteerId: string) =>
-  useQuery({
+export const useMyTasks = (volunteerId: string) => {
+  const focused = useIsFocused();
+  return useQuery({
     queryKey: keys.tasks(volunteerId),
     queryFn: () => listMyTasks(volunteerId),
-    enabled: Boolean(volunteerId),
+    enabled: Boolean(volunteerId) && focused,
     // Trạng thái việc đổi từ phía leader (phát hành/duyệt check-in) → luôn làm mới
     // khi mở lại màn hình thay vì dùng cache 30s.
     staleTime: 0,
+    refetchInterval: focused ? 5000 : false,
   });
+};
 
 export const useOpenTasks = (volunteerId: string, communityId?: string) =>
   useQuery({
@@ -176,13 +181,16 @@ export const useOpenTasks = (volunteerId: string, communityId?: string) =>
     staleTime: 0,
   });
 
-export const useTask = (id: string) =>
-  useQuery({
+export const useTask = (id: string) => {
+  const focused = useIsFocused();
+  return useQuery({
     queryKey: keys.task(id),
     queryFn: () => getTask(id),
-    enabled: Boolean(id),
+    enabled: Boolean(id) && focused,
     staleTime: 0,
+    refetchInterval: focused ? 5000 : false,
   });
+};
 
 /** Lịch sử tiến độ/nghiệm thu của task (BE `GET /tasks/{id}/progress`). */
 export const useTaskProgress = (id: string) =>
@@ -206,24 +214,31 @@ export const useMyReg = (taskId: string, volunteerId: string) =>
     enabled: Boolean(taskId) && Boolean(volunteerId),
   });
 
-export const useMyTimesheets = (volunteerId: string) => useQuery({
+export const useMyTimesheets = (volunteerId: string) => {
+  const focused = useIsFocused();
+  return useQuery({
     queryKey: keys.timesheets(volunteerId),
     queryFn: () => listMyTimesheets(volunteerId),
-    enabled: Boolean(volunteerId),
+    enabled: Boolean(volunteerId) && focused,
     staleTime: 0,
+    refetchInterval: focused ? 5000 : false,
   });
+};
 
 /**
  * Đơn vào ca đang chờ duyệt của chính TNV (`GET /users/me/attendance-requests`).
  * Dùng để nhiệm vụ hiển thị "chờ trưởng khu duyệt" thay vì mãi là "Chưa bắt đầu".
  */
-export const useMyAttendanceRequests = (volunteerId: string) =>
-  useQuery({
+export const useMyAttendanceRequests = (volunteerId: string) => {
+  const focused = useIsFocused();
+  return useQuery({
     queryKey: keys.attendanceRequests(volunteerId),
     queryFn: () => listMyAttendanceRequests('PENDING'),
-    enabled: Boolean(volunteerId),
+    enabled: Boolean(volunteerId) && focused,
     staleTime: 0,
+    refetchInterval: focused ? 5000 : false,
   });
+};
 
 /**
  * F-21: lịch sử đơn vào ca của chính TNV (mọi trạng thái) — để hiện rõ
@@ -528,4 +543,13 @@ export function usePledgeMoney(volunteerId: string) {
 
 export function useOfferLoan() {
   return useMutation({ mutationFn: offerLoanItem });
+}
+
+export function useCurrentParishName() {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ['parish-name', user?.id, user?.parishId],
+    queryFn: () => http<{ name: string }>(`/parishes/${user?.parishId}`),
+    enabled: Boolean(user?.parishId),
+  });
 }
