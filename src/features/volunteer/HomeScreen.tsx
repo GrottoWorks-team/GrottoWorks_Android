@@ -16,7 +16,7 @@ import { StatusTag } from '../../components/StatusTag';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { useAuth } from '../../auth/AuthContext';
 import { myAssignmentStatus } from '../../api';
-import { useAreas, useMyRegs, useMyTasks, useMyTimesheets, useOpenTasks, useTask } from '../../api/hooks';
+import { useAreas, useMyRegs, useMyTasks, useMyTimesheets, useOpenTasks, useTask, useCurrentParishName } from '../../api/hooks';
 import { useRefreshControl } from '../../lib/useRefreshControl';
 import { skillMatchScore } from '../../types';
 import type { VolunteerReg } from '../../types';
@@ -31,6 +31,7 @@ type Nav = CompositeNavigationProp<
 >;
 
 export function HomeScreen() {
+  const { data: parish } = useCurrentParishName();
   const { t } = useTranslation();
   const { user } = useAuth();
   const navigation = useNavigation<Nav>();
@@ -80,7 +81,7 @@ export function HomeScreen() {
       >
         <ScreenHeader
           title={t('home.greeting', { name: user?.name ?? '' })}
-          sub={t('app.parish')}
+          sub={parish?.name ?? t('app.parish')}
         />
 
         {/* Lối tắt hành động — việc hay dùng phải với tới được từ màn đầu. */}
@@ -211,7 +212,11 @@ export function HomeScreen() {
 
         <View style={styles.section}>
           <AppText variant="label">{t('home.myTasks')}</AppText>
-          {activeTasks.length ? (
+          {tasksQuery.isPending ? (
+            <AppText variant="sub">{t('common.loading')}</AppText>
+          ) : tasksQuery.isError ? (
+            <AppText variant="sub">{t('common.error')}</AppText>
+          ) : activeTasks.length ? (
             activeTasks.map((task) => (
               <Card key={task.id} style={styles.taskCard}>
                 <AppText variant="h2">{task.title}</AppText>

@@ -11,7 +11,7 @@ import { Button } from '../../../components/Button';
 import { Avatar } from '../../../components/Avatar';
 import { ScreenHeader } from '../../../components/ScreenHeader';
 import { useAuth } from '../../../auth/AuthContext';
-import { useMyRecognition, useMyTimesheets } from '../../../api/hooks';
+import { useMyRecognition, useMyTimesheets, useCurrentParishName } from '../../../api/hooks';
 import { colors, radius, spacing } from '../../../theme/tokens';
 import type { ProfileStackParamList } from '../../../navigation/types';
 
@@ -20,6 +20,7 @@ type Nav = NativeStackNavigationProp<ProfileStackParamList>;
 const fmtDay = (iso: string) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '—');
 
 export function ProfileViewScreen() {
+  const { data: parish } = useCurrentParishName();
   const { t } = useTranslation();
   const { user, signOut } = useAuth();
   const navigation = useNavigation<Nav>();
@@ -156,7 +157,7 @@ export function ProfileViewScreen() {
           <AppText variant="label">{t('profile.about')}</AppText>
           <InfoRow label={t('profile.version')} value={String(version)} />
           <InfoRow label={t('profile.build')} value={String(build)} />
-          <InfoRow label={t('profile.parish')} value={t('app.parish')} />
+          <InfoRow label={t('profile.parish')} value={parish?.name ?? t('app.parish')} />
         </Card>
 
         <Button label={t('common.logout')} variant="outline" onPress={confirmSignOut} />

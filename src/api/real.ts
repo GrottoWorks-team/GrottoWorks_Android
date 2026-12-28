@@ -635,7 +635,7 @@ export async function myApplicationsReal(): Promise<TaskApplicationDto[]> {
 export async function myTasksReal(): Promise<Task[]> {
   const [dtos, mine] = await Promise.all([
     http<TaskDto[]>('/users/me/tasks?size=100'),
-    myAssignmentsReal().catch(() => [] as AssignmentDto[]),
+    myAssignmentsReal(),
   ]);
   const byTask = new Map(mine.map((row) => [row.taskId, row]));
   return dtos.map((dto) => withMyAssignment(toTask(dto), byTask.get(dto.id)));
